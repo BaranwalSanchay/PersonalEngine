@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ page_title }} · Personal Manager</title>
+  <title>{{ page_title }} · Engine</title>
   <link rel="icon" href="{{ url_for('static', path='/icons/favicon.svg') }}" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#455bd1">
@@ -21,7 +21,7 @@
 <body>
   <div class="shell">
     <aside class="sidebar" aria-label="Main navigation">
-      <a class="brand" href="/today"><span class="brand-mark">◫</span><span>Personal<br><strong>Manager</strong></span></a>
+      <a class="brand" href="/today"><span class="brand-mark">◫</span><span><strong>Engine</strong></span></a>
       <nav class="nav">
         <span class="nav-label">WORKSPACE</span>
         <a class="nav-item {% if active_nav == 'today' %}active{% endif %}" href="/today" {% if active_nav == 'today' %}aria-current="page"{% endif %}><span>◉</span> Today</a>

@@ -1,1 +1,1 @@
-"""Personal Management Platform application package."""
+"""Engine application package."""

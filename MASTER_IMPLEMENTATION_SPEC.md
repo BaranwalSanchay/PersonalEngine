@@ -1,4 +1,4 @@
-# Personal Management Platform — Complete LLM Implementation Handoff
+# Engine — Complete LLM Implementation Handoff
 
 > **Purpose:** This document is intended to be handed directly to another LLM/software-engineering agent so it can implement the platform in stages, maintain progress, stop safely, and resume later without losing context.
 >
@@ -291,7 +291,7 @@ Ollama should be optional and controlled through a feature flag.
 The implementation should approximately follow this structure:
 
 ```text
-personal-management-platform/
+engine/
 │
 ├── README.md
 ├── MASTER_IMPLEMENTATION_SPEC.md
@@ -1843,7 +1843,7 @@ with:
 APP_ENV=development
 APP_SECRET_KEY=replace_me
 
-DATABASE_URL=sqlite:///./personal_manager.db
+DATABASE_URL=sqlite:///./engine.db
 
 DEFAULT_TIMEZONE=Asia/Kolkata
 
@@ -2806,7 +2806,7 @@ No half-written file is left broken
 # 91. Suggested README Opening
 
 ```markdown
-# Personal Management Platform
+# Engine
 
 A zero-cost-first personal operating system combining tasks,
 reminders, projects, calendar planning, natural-language capture,

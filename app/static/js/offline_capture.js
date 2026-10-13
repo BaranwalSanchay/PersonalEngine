@@ -1,15 +1,47 @@
 (() => {
-  const DB_NAME = 'personal-manager-offline';
+  const DB_NAME = 'engine-offline';
+  const LEGACY_DB_NAME = 'personal-manager-offline';
   const STORE = 'captures';
   let flushing = false;
+  let migration;
 
-  function database() {
+  function openDatabase(name) {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, {keyPath: 'request_id'});
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+  }
+  async function database() {
+    if (!migration) migration = migrate();
+    await migration;
+    return openDatabase(DB_NAME);
+  }
+  async function migrate() {
+    if (!indexedDB.databases) return;
+    const databases = await indexedDB.databases();
+    if (!databases.some((entry) => entry.name === LEGACY_DB_NAME)) return;
+    const old = await openDatabase(LEGACY_DB_NAME);
+    let items;
+    try {
+      items = await new Promise((resolve, reject) => {
+        const request = old.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { old.close(); }
+    const current = await openDatabase(DB_NAME);
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = current.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+        for (const item of items) store.put(item);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally { current.close(); }
+    indexedDB.deleteDatabase(LEGACY_DB_NAME);
   }
   async function operation(mode, action) {
     const db = await database();

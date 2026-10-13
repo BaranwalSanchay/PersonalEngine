@@ -121,7 +121,7 @@ def import_calendar(
             result.skipped += 1
             result.warnings.append(f"Skipped {uid}: {error}")
             continue
-        own = re.fullmatch(r"event-(\d+)@personal-manager\.local", uid)
+        own = re.fullmatch(r"event-(\d+)@engine\.local", uid)
         if own:
             local = session.get(Event, int(own.group(1)))
             if local is not None and local.user_id == user_id:
@@ -174,9 +174,9 @@ def export_calendar(
     session: Session, user_id: int, timezone: str, include_tasks: bool = False
 ) -> bytes:
     calendar = Calendar()
-    calendar.add("prodid", "-//Personal Manager//Local Calendar//EN")
+    calendar.add("prodid", "-//Engine//Local Calendar//EN")
     calendar.add("version", "2.0")
-    calendar.add("X-WR-CALNAME", "Personal Manager")
+    calendar.add("X-WR-CALNAME", "Engine")
     zone = ZoneInfo(timezone)
     events = session.scalars(
         select(Event)
@@ -189,7 +189,7 @@ def export_calendar(
     for item in events:
         component = IcsEvent()
         uid = item.external_id if item.external_provider == "ics" else None
-        component.add("uid", uid or f"event-{item.id}@personal-manager.local")
+        component.add("uid", uid or f"event-{item.id}@engine.local")
         component.add("summary", item.title)
         component.add("description", item.description or "")
         if item.location:
@@ -216,7 +216,7 @@ def export_calendar(
             if task.status == TaskStatus.cancelled:
                 continue
             todo = Todo()
-            todo.add("uid", f"task-{task.id}@personal-manager.local")
+            todo.add("uid", f"task-{task.id}@engine.local")
             todo.add("summary", task.title)
             todo.add("description", task.description or "")
             todo.add("dtstamp", utc_now())

@@ -1,4 +1,4 @@
-const CACHE = 'personal-manager-shell-v2';
+const CACHE = 'engine-shell-v3';
 const SHELL = [
   '/quick-add',
   '/static/css/app.css',

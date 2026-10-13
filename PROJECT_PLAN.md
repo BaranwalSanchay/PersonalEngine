@@ -1,6 +1,6 @@
 ﻿# Project Plan
 
-Source: [Complete implementation handoff](Personal Management Platform — Complete LLM Implementation Handoff.md). Check items only after code, tests, and documentation are verified.
+Source: [Complete implementation handoff](Engine — Complete LLM Implementation Handoff.md). Check items only after code, tests, and documentation are verified.
 
 ## Stage 0 — Repository and Environment
 

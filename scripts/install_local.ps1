@@ -13,18 +13,20 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
 if (-not (Test-Path -LiteralPath $envFile -PathType Leaf)) {
     throw 'Create .env from .env.example and set APP_SECRET_KEY first.'
 }
-$taskName = 'Personal Manager Local'
-$launcher = Join-Path $PSScriptRoot 'deploy_local.ps1'
-$arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '" -Port ' + $Port
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments -WorkingDirectory $projectRoot
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
+$taskName = 'Engine Local'
+$launcher = Join-Path $PSScriptRoot 'run_local.py'
+$pythonw = Join-Path $projectRoot '.venv\Scripts\pythonw.exe'
+$arguments = '"' + $launcher + '" ' + $Port
+$action = New-ScheduledTaskAction -Execute $pythonw -Argument $arguments -WorkingDirectory $projectRoot
 $settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
-$backupName = 'Personal Manager Backup'
+if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+}
+Register-ScheduledTask -TaskName $taskName -Action $action -Settings $settings -Principal $principal -Force | Out-Null
+$backupName = 'Engine Backup'
 $backupArguments = '-NoProfile -ExecutionPolicy Bypass -Command "Set-Location -LiteralPath ''' + $projectRoot + '''; & ''' + $python + ''' -m scripts.backup_local"'
 $backupAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $backupArguments -WorkingDirectory $projectRoot
 $backupTrigger = New-ScheduledTaskTrigger -Daily -At 2am
 Register-ScheduledTask -TaskName $backupName -Action $backupAction -Trigger $backupTrigger -Settings $settings -Principal $principal -Force | Out-Null
-Start-ScheduledTask -TaskName $taskName
-Write-Host "Installed and started $taskName, with a daily backup task. Open http://127.0.0.1:$Port/"
+Write-Host "Installed on-demand $taskName, with a daily backup task. Use the Start shortcut to open the app."

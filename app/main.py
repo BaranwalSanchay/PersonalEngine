@@ -53,7 +53,7 @@ def create_app() -> FastAPI:
         level=logging.DEBUG if settings.app_env == "development" else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    application = FastAPI(title="Personal Management Platform", lifespan=lifespan)
+    application = FastAPI(title="Engine", lifespan=lifespan)
     request_times: dict[str, deque[float]] = defaultdict(deque)
 
     @application.middleware("http")

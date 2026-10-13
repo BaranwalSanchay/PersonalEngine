@@ -1,6 +1,6 @@
 {
-  "name": "Personal Manager",
-  "short_name": "Manager",
+  "name": "Engine",
+  "short_name": "Engine",
   "description": "Local-first planning and quick capture",
   "id": "/",
   "start_url": "/quick-add",

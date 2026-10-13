@@ -1,6 +1,6 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//Personal Manager Tests//EN
+PRODID:-//Engine Tests//EN
 X-WR-CALNAME:Research
 BEGIN:VEVENT
 UID:meeting-1@example.test

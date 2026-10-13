@@ -22,7 +22,7 @@ try {
         throw 'Database migration failed; the web server was not started.'
     }
 
-    Write-Host "Personal Manager is starting at http://127.0.0.1:$Port/"
+    Write-Host "Engine is starting at http://127.0.0.1:$Port/"
     Write-Host 'Press Ctrl+C to stop the server.'
     & $python -m uvicorn app.main:app --host 127.0.0.1 --port $Port
     if ($LASTEXITCODE -ne 0) {

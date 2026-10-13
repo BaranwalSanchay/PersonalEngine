@@ -66,5 +66,5 @@ def export_ics(include_tasks: bool = False, session: Session = Depends(get_sessi
     return Response(
         payload,
         media_type="text/calendar; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="personal-manager.ics"'},
+        headers={"Content-Disposition": 'attachment; filename="engine.ics"'},
     )

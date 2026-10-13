@@ -23,7 +23,7 @@ def main() -> None:
         return
     directory = Path("backups").resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    destination = directory / f"personal_manager-{datetime.now():%Y%m%d-%H%M%S}.sqlite3"
+    destination = directory / f"engine-{datetime.now():%Y%m%d-%H%M%S}.sqlite3"
     with sqlite3.connect(source) as original, sqlite3.connect(destination) as backup:
         original.backup(backup)
         integrity = backup.execute("PRAGMA integrity_check").fetchone()[0]

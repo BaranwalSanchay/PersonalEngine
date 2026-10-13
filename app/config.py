@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     app_secret_key: str = "replace_me"
-    database_url: str = "sqlite:///./personal_manager.db"
+    database_url: str = "sqlite:///./engine.db"
     default_timezone: str = "Asia/Kolkata"
     enable_reminder_scheduler: bool = True
     enable_recurrence_scheduler: bool = True

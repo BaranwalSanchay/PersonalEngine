@@ -1,4 +1,4 @@
-# Personal Management Platform
+# Engine
 
 A zero-cost-first personal operating system for tasks, reminders, projects,
 calendar planning, capture, search, and optional local AI. The project is being
@@ -41,26 +41,31 @@ Copy-Item .env.example .env
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy_local.ps1
 ```
 
-For automatic startup, stop the manual launcher with Ctrl+C, then run:
+For on-demand Windows startup, stop the manual launcher with Ctrl+C, then run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_local.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\create_local_shortcuts.ps1
 ```
 
-The installer registers a Windows task at sign-in, starts it immediately, and
-registers a daily backup task for 2:00 AM. The app remains available at
-<http://127.0.0.1:8000/> while Windows is running and the user is signed in.
+The desktop **Start Engine** shortcut launches the app in the
+background and opens it in the browser. **Stop Engine** stops the
+server and frees its resources. The app stays running after the terminal or
+browser closes until you use Stop or sign out. It does not start at sign-in.
+The installer also registers a daily backup task for 2:00 AM. The app is
+available at <http://127.0.0.1:8000/> while running. Startup errors are written
+to `logs/local-app.log`.
 The launcher creates a consistent database snapshot in `backups/` before each
 schema migration. Daily backups use SQLite's online backup API and work while
 the app is running. Back up `.env` separately; do not change `APP_SECRET_KEY`
 after connecting a calendar unless you plan to reconnect it. Check the
 `backups/` directory periodically and copy backups off this computer. To stop
-automatic startup, run `Unregister-ScheduledTask -TaskName 'Personal Manager
-Local' -Confirm:$false` and likewise for `Personal Manager Backup`.
+the installed tasks, run `Unregister-ScheduledTask -TaskName 'Engine
+Local' -Confirm:$false` and likewise for `Engine Backup`.
 
 For a manual launch, `.\scripts\deploy_local.ps1` applies migrations and
 starts the app bound to `127.0.0.1`. It accepts `-Port 8765`; pass the same
-port to `install_local.ps1` if using automatic startup. Google Calendar OAuth
+port to both `install_local.ps1` and `start_local.ps1` if using on-demand startup. Google Calendar OAuth
 uses port 8000 by default, so update `GOOGLE_REDIRECT_URI` and the Google OAuth
 client if you change ports. Google Calendar outbound reminder export is still
 to be implemented; the existing integration only imports Google events.

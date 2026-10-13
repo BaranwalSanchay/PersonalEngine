@@ -1,4 +1,4 @@
-# Deployment Handoff: Personal Management Platform
+# Deployment Handoff: Engine
 
 ## Purpose
 
@@ -11,12 +11,12 @@ choice.
 
 ## Product and implementation context
 
-- This is a single-user personal management platform: tasks, projects, calendar,
+- Engine is a single-user platform for tasks, projects, calendar,
   reminders, planning, capture, analytics, and optional integrations.
 - The application is a Python/FastAPI web app with server-rendered pages and
   static assets. Runtime dependencies are in `requirements.txt`; migrations use
   Alembic.
-- The default database is a local SQLite file (`sqlite:///./personal_manager.db`).
+- The default database is a local SQLite file (`sqlite:///./engine.db`).
   The app reads `DATABASE_URL`, so another SQL database may be configurable, but
   do not assume the complete application has been verified for production
   PostgreSQL.
@@ -29,7 +29,7 @@ choice.
   migrations, starts Uvicorn bound to `127.0.0.1`, and remains in the terminal.
 - Existing deployment instructions and feature descriptions are in `README.md`.
   Product/design requirements are in `MASTER_IMPLEMENTATION_SPEC.md` and
-  `Personal Management Platform — Complete LLM Implementation Handoff.md`.
+  `Engine — Complete LLM Implementation Handoff.md`.
   Those two handoff files are currently identical; the implementation may also
   contain features not documented there.
 - Release prerequisites and known limitations are tracked in
