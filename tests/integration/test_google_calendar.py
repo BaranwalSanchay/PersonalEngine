@@ -1,5 +1,6 @@
 """Google integration without live network calls."""
 
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -13,7 +14,15 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_engine
 from app.main import app
-from app.models import Event, GoogleCalendar, IntegrationAccount
+from app.models import (
+    Event,
+    GoogleCalendar,
+    GoogleReminderExport,
+    IntegrationAccount,
+    Reminder,
+    ReminderStatus,
+    Task,
+)
 from app.services import google_calendar_service as google
 
 
@@ -59,7 +68,11 @@ def test_google_connect_sync_update_delete_and_disconnect(client, monkeypatch):
     )
     start = client.get("/calendar/google/connect", follow_redirects=False)
     assert start.status_code == 307
-    state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+    params = parse_qs(urlparse(start.headers["location"]).query)
+    assert params["redirect_uri"] == [
+        "http://127.0.0.1:8000/calendar/google/callback"
+    ]
+    state = params["state"][0]
     assert client.get("/calendar/google/callback?code=ok&state=bad").status_code == 400
     callback = client.get(f"/calendar/google/callback?code=ok&state={state}")
     assert callback.status_code == 200
@@ -195,3 +208,69 @@ def test_paged_sync_failure_rolls_back_and_expired_cursor_recovers(client, monke
         calendar = session.get(GoogleCalendar, calendar_id)
         assert calendar.sync_token is None
         assert calendar.last_error == "temporary failure"
+
+
+def test_reminder_export_reconciles_google_popup_events(client, monkeypatch):
+    when = datetime.now(UTC) + timedelta(days=2)
+    with Session(get_engine()) as session:
+        account = IntegrationAccount(
+            user_id=1,
+            provider="google",
+            external_user_id="person",
+            display_name="person",
+            status="connected",
+        )
+        google.save_credentials(
+            account,
+            {
+                "access_token": "access",
+                "refresh_token": "refresh",
+                "expires_at": "2099-01-01T00:00:00+00:00",
+                "scope": google.SCOPE,
+            },
+        )
+        session.add(account)
+        task = Task(user_id=1, title="Pay invoice")
+        session.add(task)
+        session.flush()
+        reminder = Reminder(
+            user_id=1,
+            task_id=task.id,
+            title="Pay invoice",
+            scheduled_at=when,
+            status=ReminderStatus.pending,
+        )
+        session.add(reminder)
+        session.commit()
+        reminder_id = reminder.id
+
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append((method, url, kwargs))
+        return {"id": kwargs.get("json", {}).get("id", "")}
+
+    monkeypatch.setattr(google, "request_json", fake_request)
+    first = client.post("/calendar/google/export-reminders")
+    assert "1 added" in first.text
+    method, _, options = calls[-1]
+    assert method == "POST"
+    assert options["json"]["reminders"]["overrides"] == [
+        {"method": "popup", "minutes": 0}
+    ]
+    assert "1 unchanged" in client.post("/calendar/google/export-reminders").text
+    assert len(calls) == 1
+    with Session(get_engine()) as session:
+        reminder = session.get(Reminder, reminder_id)
+        reminder.scheduled_at = when + timedelta(hours=1)
+        session.commit()
+    assert "1 updated" in client.post("/calendar/google/export-reminders").text
+    assert calls[-1][0] == "PUT"
+    with Session(get_engine()) as session:
+        reminder = session.get(Reminder, reminder_id)
+        reminder.status = ReminderStatus.cancelled
+        session.commit()
+    assert "1 removed" in client.post("/calendar/google/export-reminders").text
+    assert calls[-1][0] == "DELETE"
+    with Session(get_engine()) as session:
+        assert session.get(GoogleReminderExport, reminder_id) is None

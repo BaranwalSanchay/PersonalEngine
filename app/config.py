@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     enable_google_calendar: bool = False
     google_client_id: str = ""
     google_client_secret: str = ""
-    google_redirect_uri: str = "http://localhost:8000/calendar/google/callback"
+    google_redirect_uri: str = "http://127.0.0.1:8000/calendar/google/callback"
     enable_microsoft_calendar: bool = False
     ms_client_id: str = ""
     ms_client_secret: str = ""

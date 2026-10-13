@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="page-heading"><div><p class="eyebrow"><a href="/calendar">← CALENDAR</a></p><h1>Google Calendar</h1><p class="lede">Read events from the calendars you choose.</p></div></section>
+<section class="page-heading"><div><p class="eyebrow"><a href="/calendar">← CALENDAR</a></p><h1>Google Calendar</h1><p class="lede">Import events and export reminders for Google Calendar notifications.</p></div></section>
 {% if message %}<p class="panel" role="status">{{ message }}</p>{% endif %}
 {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 <section class="panel detail-panel">
@@ -13,9 +13,12 @@
 <button class="button secondary" type="submit">Save selection</button>
 </form>
 <form method="post" action="/calendar/google/sync"><button class="button primary" type="submit">Sync now</button></form>
+<h3>Reminder notifications</h3>
+<p class="helper">Export upcoming reminders as five-minute events on your primary Google Calendar, with a popup at the reminder time. Run export again after changing or cancelling reminders. Google Calendar notification settings on your device control whether you receive an alert.</p>
+{% if can_export %}<form method="post" action="/calendar/google/export-reminders"><button class="button primary" type="submit">Export reminders to Google</button></form>{% else %}<p class="helper">Reconnect to grant event access for reminder export.</p><a class="button secondary" href="/calendar/google/connect">Reconnect Google Calendar</a>{% endif %}
 <form method="post" action="/calendar/google/disconnect"><button class="button secondary" type="submit">Disconnect</button></form>
 {% else %}
-<h2>Connect your account</h2><p class="helper">Google will ask for read-only access to your calendars. A local encrypted refresh token keeps the connection available.</p>
+<h2>Connect your account</h2><p class="helper">Google will ask to read your calendars and manage calendar events for reminder export. A local encrypted refresh token keeps the connection available.</p>
 <a class="button primary" href="/calendar/google/connect">Connect Google Calendar</a>
 {% endif %}
 </section>

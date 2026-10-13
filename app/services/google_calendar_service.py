@@ -1,5 +1,6 @@
-"""Read-only Google Calendar OAuth and incremental event import."""
+"""Google Calendar OAuth, event import, and reminder export."""
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
@@ -11,14 +12,24 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import utc_now
-from app.models import ActivityLog, Event, GoogleCalendar, IntegrationAccount
+from app.models import (
+    ActivityLog,
+    Event,
+    GoogleCalendar,
+    GoogleReminderExport,
+    IntegrationAccount,
+    Reminder,
+    ReminderStatus,
+)
 from app.services.ics_service import same_fields
 from app.services.integration_crypto import credential_cipher
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 API_URL = "https://www.googleapis.com/calendar/v3"
-SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+READ_SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+SCOPE = f"{READ_SCOPE} {WRITE_SCOPE}"
 
 
 def account_for(session: Session, user_id: int) -> IntegrationAccount | None:
@@ -52,7 +63,7 @@ def request_json(method: str, url: str, **kwargs) -> dict:
                 time.sleep(2**attempt)
                 continue
             response.raise_for_status()
-            return response.json()
+            return response.json() if response.content else {}
         except (httpx.TimeoutException, httpx.ConnectError):
             if attempt == 2:
                 raise
@@ -115,8 +126,9 @@ def connect(session: Session, user_id: int, token_response: dict) -> Integration
         raise ValueError(
             "Google did not provide offline access; reconnect and grant consent"
         )
-    if SCOPE not in token_response.get("scope", "").split():
-        raise ValueError("Calendar read permission was not granted")
+    granted = set(token_response.get("scope", "").split())
+    if not {READ_SCOPE, WRITE_SCOPE}.issubset(granted):
+        raise ValueError("Calendar read and event permissions were not granted")
     token = token_response["access_token"]
     identity = request_json(
         "GET",
@@ -147,10 +159,127 @@ def connect(session: Session, user_id: int, token_response: dict) -> Integration
             "expires_at": (
                 utc_now() + timedelta(seconds=token_response["expires_in"])
             ).isoformat(),
+            "scope": token_response["scope"],
         },
     )
     session.commit()
     return account
+
+
+def can_export(account: IntegrationAccount) -> bool:
+    return WRITE_SCOPE in credentials(account).get("scope", "").split()
+
+
+def reminder_payload(reminder: Reminder, when: datetime) -> dict:
+    start = when.isoformat()
+    return {
+        "summary": reminder.title,
+        "description": "Exported from Engine reminder",
+        "start": {"dateTime": start},
+        "end": {"dateTime": (when + timedelta(minutes=5)).isoformat()},
+        "transparency": "transparent",
+        "reminders": {
+            "useDefault": False,
+            "overrides": [{"method": "popup", "minutes": 0}],
+        },
+        "extendedProperties": {"private": {"engineReminderId": str(reminder.id)}},
+    }
+
+
+def export_reminders(session: Session, account: IntegrationAccount) -> dict[str, int]:
+    """Reconcile local reminders with popup events on the primary calendar."""
+    if not can_export(account):
+        raise ValueError("Reconnect Google to grant calendar event access")
+    result = {"created": 0, "updated": 0, "removed": 0, "unchanged": 0}
+    now = utc_now()
+    token = access_token(session, account)
+    headers = {"Authorization": f"Bearer {token}"}
+    calendar_path = f"{API_URL}/calendars/primary/events"
+    exports = {
+        item.reminder_id: item
+        for item in session.scalars(
+            select(GoogleReminderExport).where(
+                GoogleReminderExport.account_id == account.id
+            )
+        )
+    }
+    for reminder in session.scalars(
+        select(Reminder).where(Reminder.user_id == account.user_id)
+    ):
+        mapping = exports.get(reminder.id)
+        when = (
+            reminder.snoozed_until
+            if reminder.status == ReminderStatus.snoozed
+            else reminder.scheduled_at
+        )
+        if when and when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        active = (
+            reminder.status in {ReminderStatus.pending, ReminderStatus.snoozed}
+            and when
+            and when > now
+        )
+        if not active:
+            if mapping and mapping.calendar_id == "primary":
+                try:
+                    request_json(
+                        "DELETE", f"{calendar_path}/{mapping.event_id}", headers=headers
+                    )
+                except httpx.HTTPStatusError as error:
+                    if error.response.status_code not in {404, 410}:
+                        raise
+                session.delete(mapping)
+                session.commit()
+                result["removed"] += 1
+            continue
+        payload = reminder_payload(reminder, when)
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True).encode()
+        ).hexdigest()
+        if mapping and mapping.payload_hash == digest:
+            result["unchanged"] += 1
+            continue
+        event_id = (
+            mapping.event_id
+            if mapping
+            else "engine"
+            + hashlib.sha256(
+                f"{get_settings().app_secret_key}:{account.external_user_id}:{reminder.id}".encode()
+            ).hexdigest()[:32]
+        )
+        payload["id"] = event_id
+        try:
+            if mapping:
+                request_json(
+                    "PUT", f"{calendar_path}/{event_id}", headers=headers, json=payload
+                )
+            else:
+                request_json("POST", calendar_path, headers=headers, json=payload)
+        except httpx.HTTPStatusError as error:
+            if not mapping and error.response.status_code == 409:
+                request_json(
+                    "PUT", f"{calendar_path}/{event_id}", headers=headers, json=payload
+                )
+            elif mapping and error.response.status_code in {404, 410}:
+                request_json("POST", calendar_path, headers=headers, json=payload)
+            else:
+                raise
+        if mapping:
+            mapping.payload_hash = digest
+            result["updated"] += 1
+        else:
+            session.add(
+                GoogleReminderExport(
+                    reminder_id=reminder.id,
+                    account_id=account.id,
+                    calendar_id="primary",
+                    event_id=event_id,
+                    payload_hash=digest,
+                )
+            )
+            result["created"] += 1
+        session.commit()
+    return result
 
 
 def list_calendars(
@@ -264,6 +393,12 @@ def sync_calendar(
                     return sync_calendar(session, account, calendar, timezone)
                 raise
             for item in data.get("items", []):
+                if (
+                    item.get("extendedProperties", {})
+                    .get("private", {})
+                    .get("engineReminderId")
+                ):
+                    continue
                 event_id = item.get("id", "")
                 if not event_id or len(event_id) + len(calendar.external_id) + 1 > 255:
                     result["skipped"] += 1

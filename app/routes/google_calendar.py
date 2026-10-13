@@ -9,6 +9,7 @@ import secrets
 import time
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
@@ -86,6 +87,9 @@ def page(request: Request, session: Session, message: str = "", error: str = "")
             "page_title": "Google Calendar",
             "active_nav": "calendar",
             "account": account,
+            "can_export": bool(
+                account and account.encrypted_token and google.can_export(account)
+            ),
             "calendars": calendars,
             "message": message,
             "error": error,
@@ -210,6 +214,28 @@ def sync(request: Request, session: Session = Depends(get_session)):
         session,
         message=message,
         error=f"Could not sync: {', '.join(failures)}" if failures else "",
+    )
+
+
+@router.post("/export-reminders")
+def export_reminders(request: Request, session: Session = Depends(get_session)):
+    enabled()
+    account = google.account_for(session, local_user(session).id)
+    if account is None or account.status != "connected":
+        raise HTTPException(404, "Connect Google first")
+    try:
+        counts = google.export_reminders(session, account)
+    except (ValueError, httpx.HTTPError) as exc:
+        session.rollback()
+        return page(request, session, error=f"Reminder export stopped: {exc}")
+    return page(
+        request,
+        session,
+        message=(
+            f"Reminders exported: {counts['created']} added, "
+            f"{counts['updated']} updated, {counts['removed']} removed, "
+            f"{counts['unchanged']} unchanged."
+        ),
     )
 
 

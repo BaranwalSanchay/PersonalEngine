@@ -348,6 +348,18 @@ class GoogleCalendar(TimestampMixin, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
 
 
+class GoogleReminderExport(TimestampMixin, Base):
+    __tablename__ = "google_reminder_exports"
+
+    reminder_id: Mapped[int] = mapped_column(
+        ForeignKey("reminders.id"), primary_key=True
+    )
+    account_id: Mapped[int] = mapped_column(ForeignKey("integration_accounts.id"))
+    calendar_id: Mapped[str] = mapped_column(String(255))
+    event_id: Mapped[str] = mapped_column(String(255))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+
+
 class OutlookCalendar(TimestampMixin, Base):
     __tablename__ = "outlook_calendars"
     __table_args__ = (UniqueConstraint("account_id", "external_id"),)
