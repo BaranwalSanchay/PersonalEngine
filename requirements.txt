@@ -1,0 +1,52 @@
+# Core web application
+# Web application
+fastapi==0.115.12
+uvicorn[standard]>=0.32,<1
+jinja2>=3.1,<4
+python-multipart>=0.0.12,<1
+
+# Configuration and validation
+pydantic==2.10.6
+pydantic-settings==2.8.1
+anyio==4.8.0
+python-dotenv>=1.0,<2
+
+# Database and migrations
+SQLAlchemy>=2.0,<3
+alembic>=1.13,<2
+aiosqlite>=0.20,<1
+psycopg[binary]>=3.2,<4
+
+# Scheduling / dates / recurrence
+APScheduler>=3.10,<4
+python-dateutil>=2.9,<3
+dateparser>=1.2,<2
+icalendar>=6.1,<7
+recurring-ical-events>=3.3,<4
+
+# HTTP and integrations
+httpx>=0.27,<1
+requests>=2.32,<3
+
+# Telegram
+python-telegram-bot[webhooks]>=21,<23
+
+# Google Calendar
+google-api-python-client>=2.150,<3
+google-auth>=2.35,<3
+google-auth-oauthlib>=1.2,<2
+google-auth-httplib2>=0.2,<1
+
+# Microsoft identity
+msal>=1.31,<2
+
+# Notifications / Web Push
+pywebpush>=2.0,<3
+cryptography>=43,<47
+
+# Local voice transcription
+faster-whisper>=1.1,<2
+
+# Utilities
+orjson>=3.10,<4
+tenacity>=9,<10

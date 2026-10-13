@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow"><a href="/tasks">← TASKS</a></p><h1>{{ page_title }}</h1><p class="lede">Each list is a single colored task column with its own heading.</p></div></section>
+<form class="panel project-form" method="post" action="{% if list %}/lists/{{ list.id }}{% else %}/lists{% endif %}">
+  {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+  <label class="field"><span>Heading</span><input name="name" required maxlength="255" value="{{ list.name if list else '' }}" autofocus placeholder="e.g. Reading list"></label>
+  <label class="field"><span>Column color</span><input name="accent_color" type="color" value="{{ list.accent_color if list else '#455bd1' }}"></label>
+  <label class="check-field"><input type="checkbox" name="pinned" {% if list and list.pinned %}checked{% endif %}> Pin this list to the top</label>
+  <div class="form-actions inline"><button class="button primary" type="submit">{% if list %}Save list{% else %}Create list{% endif %}</button><a class="button secondary" href="{% if list %}/lists/{{ list.id }}{% else %}/tasks{% endif %}">Cancel</a></div>
+</form>
+{% endblock %}

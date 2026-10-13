@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">LOCAL DATA</p><h1>Your data</h1><p class="lede">Export your workspace as a JSON archive or restore one into a fresh installation.</p></div></section>
+{% if imported %}<p class="notice" role="status">Archive imported. Calendar accounts need to be reconnected.</p>{% endif %}
+<section class="panel"><h2>Export</h2><p>Includes tasks, projects, tags, events, reminders, history, settings, and capture records. Calendar connection tokens are excluded; reconnect those accounts after import.</p><a class="button" href="/data/export">Download archive</a></section>
+<section class="panel"><h2>Import</h2><p>Import is available only on a fresh database after migrations. It preserves IDs and relationships. Keep a copy of your archive.</p><form action="/data/import" method="post" enctype="multipart/form-data"><label for="archive">JSON archive</label><input id="archive" name="archive" type="file" accept="application/json,.json" required><button class="button" type="submit">Import archive</button></form></section>
+{% endblock %}

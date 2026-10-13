@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow"><a href="/projects">← PROJECTS</a></p><h1>{{ page_title }}</h1><p class="lede">Give related work a shared home.</p></div></section>
+<form class="panel project-form" method="post" action="{% if project_id %}/projects/{{ project_id }}{% else %}/projects{% endif %}">
+  {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field"><label for="name">Project name <span class="required">*</span></label><input id="name" name="name" value="{{ values.name }}" maxlength="255" required autofocus placeholder="e.g. Bachelor thesis"></div>
+  <div class="field"><label for="description">Description</label><textarea id="description" name="description" rows="4" placeholder="What is this project about?">{{ values.description }}</textarea></div>
+  <div class="field-grid"><div class="field"><label for="status">Status</label><select id="status" name="status">{% for option in statuses %}<option value="{{ option }}" {% if values.status == option %}selected{% endif %}>{{ option|title }}</option>{% endfor %}</select></div><div class="field"><label for="accent_color">Accent color</label><input id="accent_color" name="accent_color" type="color" value="{{ values.accent_color }}"></div></div>
+  <div class="field-grid"><div class="field"><label for="start_date">Start date</label><input id="start_date" name="start_date" type="date" value="{{ values.start_date }}"></div><div class="field"><label for="target_date">Target date</label><input id="target_date" name="target_date" type="date" value="{{ values.target_date }}"></div></div>
+  <div class="form-actions inline"><button class="button primary" type="submit">{% if project_id %}Save project{% else %}Create project{% endif %}</button><a class="button secondary" href="{% if project_id %}/projects/{{ project_id }}{% else %}/projects{% endif %}">Cancel</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow"><a href="/calendar">← CALENDAR</a></p><h1>Google Calendar</h1><p class="lede">Read events from the calendars you choose.</p></div></section>
+{% if message %}<p class="panel" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel detail-panel">
+{% if account and account.status == 'connected' %}
+<h2>Connected as {{ account.display_name }}</h2>
+<p class="helper">Sync is manual. Google events appear on your calendar after syncing.</p>
+<form method="post" action="/calendar/google/calendars">
+<h3>Calendars to import</h3>
+{% for calendar in calendars %}<label class="field"><span><input type="checkbox" name="selected" value="{{ calendar.id }}" {% if calendar.selected %}checked{% endif %}> {{ calendar.name }}</span></label><p class="helper">{% if calendar.last_synced_at %}Last synced {{ calendar.last_synced_at }} UTC{% else %}Never synced{% endif %}{% if calendar.last_error %} · Error: {{ calendar.last_error }}{% endif %}</p>{% else %}<p>No calendars found.</p>{% endfor %}
+<button class="button secondary" type="submit">Save selection</button>
+</form>
+<form method="post" action="/calendar/google/sync"><button class="button primary" type="submit">Sync now</button></form>
+<form method="post" action="/calendar/google/disconnect"><button class="button secondary" type="submit">Disconnect</button></form>
+{% else %}
+<h2>Connect your account</h2><p class="helper">Google will ask for read-only access to your calendars. A local encrypted refresh token keeps the connection available.</p>
+<a class="button primary" href="/calendar/google/connect">Connect Google Calendar</a>
+{% endif %}
+</section>
+{% endblock %}

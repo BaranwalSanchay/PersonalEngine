@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/fullcalendar-skeleton.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/fullcalendar-classic.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/calendar.css') }}">
+<section class="page-heading"><div><p class="eyebrow">PLAN YOUR TIME</p><h1>Calendar</h1><p class="muted">Drag a work block to reschedule it. Select a time to create an item.</p></div><div><a class="button secondary" href="/calendar/ics">Import / export ICS</a>{% if google_enabled %} <a class="button secondary" href="/calendar/google">Google Calendar</a>{% endif %}{% if outlook_enabled %} <a class="button secondary" href="/calendar/outlook">Outlook Calendar</a>{% endif %}</div></section>
+<div class="calendar-layout">
+  <aside class="panel calendar-filters" id="calendar-filters">
+    <h2>Show</h2>
+    <div class="calendar-toggle-list">
+      <label><input type="checkbox" name="tasks" checked><i class="legend-work"></i> Tasks</label>
+      <label><input type="checkbox" name="deadlines" checked><i class="legend-deadline"></i> Deadlines</label>
+      <label><input type="checkbox" name="reminders" checked><i class="legend-reminder"></i> Reminders</label>
+      <label><input type="checkbox" name="events" checked><i class="legend-event"></i> Events</label>
+      <label><input type="checkbox" name="completed"><i class="legend-completed"></i> Completed tasks</label>
+    </div>
+    <h2>Filter</h2>
+    <label class="field"><span>Project</span><select name="project_id"><option value="">All projects</option>{% for project in projects %}<option value="{{ project.id }}">{{ project.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Tag</span><select name="tag"><option value="">All tags</option>{% for tag in tags %}<option value="{{ tag.name }}">{{ tag.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Context</span><input name="context" placeholder="Any context"></label>
+    <label class="field"><span>Priority</span><select name="priority"><option value="">Any priority</option>{% for priority in priorities %}<option value="{{ priority.value }}">{{ priority.value|title }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Status</span><select name="status"><option value="">Any status</option>{% for status in statuses %}<option value="{{ status.value }}">{{ status.value|replace('_', ' ')|title }}</option>{% endfor %}</select></label>
+    <p class="helper">Deadline markers stay separate from scheduled work. Project colors mark task blocks.</p>
+    <h2>Place a task</h2>
+    <p class="helper">Drag an unscheduled task into a time slot.</p>
+    <div id="calendar-backlog" class="calendar-backlog">{% for task in backlog %}<div class="calendar-backlog-item" data-task-id="{{ task.id }}" data-title="{{ task.title }}" data-duration="{{ task.estimated_minutes or 60 }}" data-color="{{ task.project.accent_color if task.project and task.project.accent_color else '#455bd1' }}"><span class="drag-grip">⋮⋮</span><a href="/tasks/{{ task.id }}">{{ task.title }}</a></div>{% else %}<p class="helper">All active tasks are scheduled.</p>{% endfor %}</div>
+  </aside>
+  <section class="panel calendar-panel"><div id="calendar" data-timezone="{{ timezone }}" data-initial-project="{{ initial_project_id }}" data-initial-kind="{{ initial_kind }}" aria-label="Calendar"></div><p id="calendar-error" class="form-error" role="alert" hidden></p></section>
+</div>
+<dialog id="calendar-create" class="calendar-dialog"><form method="dialog" id="calendar-create-form"><h2>New calendar item</h2><p id="selected-slot" class="muted"></p><label class="field"><span>Type</span><select name="kind"><option value="task">Task</option><option value="event">Event</option></select></label><label class="field"><span>Title</span><input name="title" required maxlength="500" autofocus></label><label class="field"><span>Project</span><select name="project_id"><option value="">No project</option>{% for project in projects %}<option value="{{ project.id }}">{{ project.name }}</option>{% endfor %}</select></label><label class="field"><span>Color</span><input name="accent_color" type="color" value="#455bd1"></label><p id="calendar-create-error" class="form-error" role="alert" hidden></p><div class="form-actions inline"><button class="button primary" value="create">Create</button><button class="button secondary" value="cancel">Cancel</button></div></form></dialog>
+<dialog id="calendar-edit" class="calendar-dialog"><form id="calendar-edit-form"><h2 id="calendar-edit-title">Calendar item</h2><label class="field"><span>Title</span><input name="title" required maxlength="500"></label><label class="field" data-edit-field="start"><span id="calendar-start-label">Start</span><input name="start" type="datetime-local"></label><label class="field" data-edit-field="end"><span>End</span><input name="end" type="datetime-local"></label><label class="field" data-edit-field="deadline"><span>Task deadline</span><input name="deadline" type="datetime-local"></label><label class="field" data-edit-field="project"><span>Project</span><select name="project_id"><option value="">No project</option>{% for project in projects %}<option value="{{ project.id }}">{{ project.name }}</option>{% endfor %}</select></label><label class="field" data-edit-field="color"><span>Color</span><input name="accent_color" type="color"></label><a id="calendar-edit-open" class="button secondary" href="#" hidden>Open details</a><p id="calendar-edit-error" class="form-error" role="alert" hidden></p><div class="form-actions inline"><button id="calendar-edit-save" class="button primary" type="submit">Save</button><button id="calendar-edit-duplicate" class="button secondary" type="button">Duplicate</button><button id="calendar-edit-delete" class="button danger" type="button">Delete</button><button class="button secondary" type="button" data-dialog-close>Close</button></div></form></dialog>
+<script src="{{ url_for('static', path='/js/fullcalendar.global.min.js') }}"></script>
+<script src="{{ url_for('static', path='/js/fullcalendar-classic.js') }}"></script>
+<script src="{{ url_for('static', path='/js/calendar.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/ics.css') }}">
+<section class="page-heading"><div><p class="eyebrow"><a href="/calendar">← CALENDAR</a></p><h1>Import and export ICS</h1><p class="lede">Move calendar events using a local .ics file.</p></div></section>
+<div class="ics-layout">
+  <section class="panel ics-card">
+    <h2>Import events</h2>
+    <p class="helper">Import VEVENT entries from a file up to 5 MB. Reimporting the same UID updates changed events. Recurring series are listed as skipped for review.</p>
+    <form method="post" action="/calendar/ics/import" enctype="multipart/form-data">
+      <label class="field"><span>ICS file</span><input type="file" name="file" accept=".ics,text/calendar" required></label>
+      <button class="button primary" type="submit">Import events</button>
+    </form>
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    {% if result %}
+    <div role="status" class="ics-summary"><strong>Import complete</strong><p>{{ result.created }} added · {{ result.updated }} updated · {{ result.unchanged }} unchanged · {{ result.skipped }} skipped</p></div>
+    {% if result.warnings %}<h3>Needs review</h3><ul>{% for warning in result.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endif %}
+    {% endif %}
+  </section>
+  <section class="panel ics-card">
+    <h2>Export calendar</h2>
+    <p class="helper">Events export as VEVENT. Tasks are excluded by default. The optional task export uses VTODO, keeping deadlines separate from scheduled starts.</p>
+    <a class="button secondary" href="/calendar/ics/export">Download events</a>
+    <a class="button secondary" href="/calendar/ics/export?include_tasks=true">Download events and tasks</a>
+  </section>
+</div>
+{% endblock %}

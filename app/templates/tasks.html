@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading">
+  <div><p class="eyebrow">YOUR WORK</p><h1>Tasks</h1><p class="lede">Boards and individual tasks, together in one workspace.</p></div>
+  <div class="form-actions inline"><a class="button secondary" href="/lists/new">+ New list</a><a class="button primary" href="/tasks/new">+ Add task</a></div>
+</section>
+<div class="task-workspace-grid">
+  {% for task_list in task_lists %}
+  <section class="panel list-board-card" style="--list-color:{{ task_list.accent_color }}">
+    <header><a class="list-board-title" href="/lists/{{ task_list.id }}">{{ task_list.name }}</a><div class="list-board-actions"><form method="post" action="/lists/{{ task_list.id }}/pin"><button class="quiet-action" type="submit" aria-label="{% if task_list.pinned %}Unpin{% else %}Pin{% endif %} {{ task_list.name }}">{% if task_list.pinned %}◆{% else %}◇{% endif %}</button></form><a href="/lists/{{ task_list.id }}/edit" aria-label="Edit {{ task_list.name }}">···</a></div></header>
+    <div class="list-board-tasks">
+      {% for task in tasks if task.task_list_id == task_list.id %}
+      <article class="list-task-card {% if task.status.value == 'completed' %}is-completed{% endif %}">
+        <label class="completion-control"><input type="checkbox" data-task-completion="{{ task.id }}" {% if task.status.value == 'completed' %}checked{% endif %} aria-label="Mark {{ task.title }} complete"><span></span></label>
+        <a class="task-title" href="/tasks/{{ task.id }}">{{ task.title }}</a>
+        {% if task.deadline %}<small>Due {{ task.deadline|local_time(timezone) }}</small>{% endif %}
+        {% if task.tags %}<small class="list-task-tags">{% for tag in task.tags %}<span class="tag-chip" style="--tag-color:{{ tag.accent_color or '#455bd1' }}">#{{ tag.name }}</span>{% endfor %}</small>{% endif %}
+      </article>
+      {% else %}<p class="helper">No tasks in this list yet.</p>{% endfor %}
+    </div>
+    <a class="list-add-task" href="/tasks/new?list_id={{ task_list.id }}">+ Add task</a>
+  </section>
+  {% endfor %}
+  {% for task in tasks if task.task_list_id is none %}
+  <article class="panel individual-task-card {% if task.status.value == 'completed' %}is-completed{% endif %}" style="--task-color:{{ task.accent_color or (task.project.accent_color if task.project else '#455bd1') }}">
+    <header><span class="task-card-label">TASK</span><form method="post" action="/tasks/{{ task.id }}/pin"><button class="quiet-action" type="submit" aria-label="{% if task.pinned %}Unpin{% else %}Pin{% endif %} {{ task.title }}">{% if task.pinned %}◆{% else %}◇{% endif %}</button></form></header>
+    <div class="individual-task-body"><label class="completion-control"><input type="checkbox" data-task-completion="{{ task.id }}" {% if task.status.value == 'completed' %}checked{% endif %} aria-label="Mark {{ task.title }} complete"><span></span></label><div class="individual-task-text"><a class="task-title" href="/tasks/{{ task.id }}">{{ task.title }}</a><div class="task-meta"><span class="status status-{{ task.status.value }}">{{ task.status.value|replace('_', ' ') }}</span>{% if task.project %}<span>{{ task.project.name }}</span>{% endif %}{% if task.context %}<span>@{{ task.context }}</span>{% endif %}{% for tag in task.tags %}<span class="tag-chip" style="--tag-color:{{ tag.accent_color or '#455bd1' }}">#{{ tag.name }}</span>{% endfor %}</div></div></div>
+    <footer>{% if task.deadline %}<span class="date-label">Due {{ task.deadline|local_time(timezone) }}</span>{% endif %}{% if task.scheduled_start %}<span class="date-label">Planned {{ task.scheduled_start|local_time(timezone) }}</span>{% endif %}</footer>
+  </article>
+  {% endfor %}
+  {% if not tasks and not task_lists %}<section class="panel empty"><div class="empty-icon">✓</div><h3>No tasks here yet</h3><p>Start with one task or create a reusable list.</p><a class="button primary" href="/tasks/new">Add your first task</a></section>{% endif %}
+</div>
+<p id="task-action-message" class="helper" role="status" aria-live="polite"></p>
+{% endblock %}

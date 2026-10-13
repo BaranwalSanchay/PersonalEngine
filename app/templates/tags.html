@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">ORGANIZE YOUR WORK</p><h1>Tags</h1><p class="lede">Create reusable colored tags. Add several to each task from its task form.</p></div></section>
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel tag-manager">
+  <h2>Add a tag</h2>
+  <form method="post" action="/tags" class="tag-manager-add"><label class="field"><span>Name</span><input name="name" maxlength="100" required placeholder="research"></label><label class="field"><span>Color</span><input name="accent_color" type="color" value="#455bd1"></label><button class="button primary" type="submit">Add tag</button></form>
+</section>
+<section class="tag-manager-grid">
+{% for tag in tags %}
+<form class="panel tag-manager-card" method="post" action="/tags/{{ tag.id }}">
+  <span class="tag-swatch" style="background:{{ tag.accent_color or '#455bd1' }}"></span>
+  <label class="field"><span>Tag name</span><input name="name" value="{{ tag.name }}" maxlength="100" required></label>
+  <label class="field"><span>Color</span><input name="accent_color" type="color" value="{{ tag.accent_color or '#455bd1' }}"></label>
+  <div class="tag-manager-actions"><button class="button secondary" type="submit">Save</button><button class="button danger" type="submit" formaction="/tags/{{ tag.id }}/delete">Delete</button><span>{{ tag.tasks|length }} tasks</span></div>
+</form>
+{% else %}<p class="muted">No tags yet. Add one above to create your first tag tile.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow"><a href="/today">← TODAY</a></p><h1>Daily plan</h1><p class="lede">Review proposed work blocks before adding them to your calendar.</p></div><a class="button secondary" href="/calendar">Open calendar</a></section>
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+<div class="planning-layout">
+  <section class="panel planning-card">
+    <h2>Plan a day</h2>
+    <form method="get" action="/plan" class="planning-inline"><label class="field"><span>Date</span><input type="date" name="day" value="{{ day.isoformat() }}" required></label><button class="button secondary" type="submit">Preview</button></form>
+    <p class="helper">Free slots account for meetings and existing scheduled tasks. Deadlines remain separate from work blocks.</p>
+    {% if proposals %}
+    <form method="post" action="/plan/apply">
+      <input type="hidden" name="day" value="{{ day.isoformat() }}">
+      <input type="hidden" name="plan_fingerprint" value="{{ fingerprint }}">
+      <ul class="planning-list">{% for item in proposals %}<li><label><input type="checkbox" name="selected" value="{{ item.task_id }}" checked><span><strong>{{ item.title }}</strong><small>{{ item.start|local_time(user.timezone) }} to {{ item.end|local_time(user.timezone) }} · score {{ item.score }}</small></span></label></li>{% endfor %}</ul>
+      <button class="button primary" type="submit">Add selected blocks to calendar</button>
+    </form>
+    {% else %}<p class="muted">No unscheduled tasks fit this day's free working time.</p>{% endif %}
+  </section>
+  <section class="panel planning-card">
+    <h2>Working hours</h2><p class="helper">Used for daily plans, Move to Tomorrow, and Find Next Slot.</p>
+    <form method="post" action="/plan/hours"><label class="field"><span>Start</span><input type="time" name="start" value="{{ working_start.strftime('%H:%M') }}" required></label><label class="field"><span>End</span><input type="time" name="end" value="{{ working_end.strftime('%H:%M') }}" required></label><button class="button secondary" type="submit">Save hours</button></form>
+  </section>
+</div>
+{% endblock %}

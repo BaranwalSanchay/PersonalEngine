@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }} · Personal Manager</title>
+  <link rel="icon" href="{{ url_for('static', path='/icons/favicon.svg') }}" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#455bd1">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/priority.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/planning.css') }}">
+  <script src="{{ url_for('static', path='/js/theme.js') }}" defer></script>
+  <script src="{{ url_for('static', path='/js/notifications.js') }}" defer></script>
+  <script src="{{ url_for('static', path='/js/pwa.js') }}" defer></script>
+  <script src="{{ url_for('static', path='/js/offline_capture.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/reminders.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/quick_add.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/management.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="/today"><span class="brand-mark">◫</span><span>Personal<br><strong>Manager</strong></span></a>
+      <nav class="nav">
+        <span class="nav-label">WORKSPACE</span>
+        <a class="nav-item {% if active_nav == 'today' %}active{% endif %}" href="/today" {% if active_nav == 'today' %}aria-current="page"{% endif %}><span>◉</span> Today</a>
+        <a class="nav-item {% if active_nav == 'plan' %}active{% endif %}" href="/plan" {% if active_nav == 'plan' %}aria-current="page"{% endif %}><span>▦</span> Daily plan</a>
+        <a class="nav-item {% if active_nav == 'inbox' %}active{% endif %}" href="/inbox" {% if active_nav == 'inbox' %}aria-current="page"{% endif %}><span>▤</span> Inbox</a>
+        <a class="nav-item {% if active_nav == 'upcoming' %}active{% endif %}" href="/upcoming" {% if active_nav == 'upcoming' %}aria-current="page"{% endif %}><span>▱</span> Upcoming</a>
+        <a class="nav-item {% if active_nav == 'calendar' %}active{% endif %}" href="/calendar" {% if active_nav == 'calendar' %}aria-current="page"{% endif %}><span>▦</span> Calendar</a>
+        <a class="nav-item {% if active_nav == 'reminders' %}active{% endif %}" href="/reminders" {% if active_nav == 'reminders' %}aria-current="page"{% endif %}><span>◉</span> Reminders</a>
+        <a class="nav-item {% if active_nav == 'tasks' %}active{% endif %}" href="/tasks" {% if active_nav == 'tasks' %}aria-current="page"{% endif %}><span>▣</span> Tasks</a>
+        <a class="nav-item {% if active_nav == 'tags' %}active{% endif %}" href="/tags" {% if active_nav == 'tags' %}aria-current="page"{% endif %}><span>◇</span> Tags</a>
+        <a class="nav-item {% if active_nav == 'search' %}active{% endif %}" href="/tasks/grid" {% if active_nav == 'search' %}aria-current="page"{% endif %}><span>⌕</span> Task grid</a>
+        <a class="nav-item {% if active_nav == 'projects' %}active{% endif %}" href="/projects" {% if active_nav == 'projects' %}aria-current="page"{% endif %}><span>▦</span> Projects</a>
+        <a class="nav-item {% if active_nav == 'analytics' %}active{% endif %}" href="/analytics" {% if active_nav == 'analytics' %}aria-current="page"{% endif %}><span>▥</span> Analytics</a>
+        <a class="nav-item {% if active_nav == 'data' %}active{% endif %}" href="/data" {% if active_nav == 'data' %}aria-current="page"{% endif %}><span>⇩</span> Your data</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <button id="theme-toggle" class="quiet-button" type="button" aria-label="Toggle color theme">◐ <span>Switch theme</span></button>
+        <p>Local workspace</p>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><span class="eyebrow">PERSONAL WORKSPACE</span><div class="topbar-actions"><span id="offline-indicator" class="offline-indicator" role="status" hidden>Offline</span><a class="topbar-link" href="/quick-add">Quick add <kbd>Ctrl K</kbd></a><div class="notification-wrap"><button id="notification-toggle" type="button" class="notification-toggle" aria-expanded="false" aria-controls="notification-panel">Notifications <span id="notification-count" hidden>0</span></button><div id="notification-panel" class="notification-panel" hidden><div class="panel-heading"><strong>Notifications</strong><button id="browser-permission" type="button" class="quiet-button">Enable browser alerts</button></div><p id="notification-permission-message" class="helper" hidden></p><ul id="notification-list"></ul><a href="/reminders">Manage reminders</a></div></div><a class="topbar-link" href="/tasks/new">+ New task</a></div></header>
+      <script src="{{ url_for('static', path='/js/quick_add.js') }}" defer></script>
+      <script src="{{ url_for('static', path='/js/task_actions.js') }}" defer></script>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

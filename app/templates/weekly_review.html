@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analytics.css') }}">
+<section class="page-heading"><div><p class="eyebrow"><a href="/analytics">← ANALYTICS</a></p><h1>Weekly review</h1><p class="lede">Week starting {{ metrics.week_start }}. Review what moved and what needs attention.</p></div></section>
+{% macro task_list(title, tasks, empty) %}<section class="panel review-card"><h2>{{ title }} <span class="count">{{ tasks|length }}</span></h2><ul class="simple-list">{% for task in tasks %}<li><a href="/tasks/{{ task.id }}">{{ task.title }}</a></li>{% else %}<li class="muted">{{ empty }}</li>{% endfor %}</ul></section>{% endmacro %}
+<div class="analytics-grid">
+  {{ task_list('Completed this week', metrics.review.completed, 'Nothing completed yet this week.') }}
+  {{ task_list('Still overdue', metrics.review.overdue, 'No overdue tasks.') }}
+  <section class="panel review-card"><h2>Frequently rescheduled</h2><ul class="simple-list">{% for task, count in metrics.review.rescheduled %}<li><a href="/tasks/{{ task.id }}">{{ task.title }}</a><span>{{ count }} moves</span></li>{% else %}<li class="muted">No repeated rescheduling.</li>{% endfor %}</ul></section>
+  <section class="panel review-card"><h2>Projects making progress</h2><ul class="simple-list">{% for row in metrics.review.projects_progress %}<li><a href="/projects/{{ row.id }}">{{ row.name }}</a><span>{{ row.completed }}/{{ row.total }} completed</span></li>{% else %}<li class="muted">No project completions yet.</li>{% endfor %}</ul></section>
+  <section class="panel review-card"><h2>Projects with no completion this week</h2><ul class="simple-list">{% for row in metrics.review.projects_idle %}<li><a href="/projects/{{ row.id }}">{{ row.name }}</a></li>{% else %}<li class="muted">Every active project had a completion.</li>{% endfor %}</ul></section>
+  {{ task_list('Waiting at least 7 days', metrics.review.waiting, 'No long-waiting tasks.') }}
+  {{ task_list('Deadlines in the next 7 days', metrics.review.upcoming, 'No upcoming deadlines.') }}
+  <section class="panel review-card"><h2>Estimated vs actual effort</h2><p>{{ metrics.estimate_minutes }} estimated minutes · {{ metrics.actual_minutes }} actual minutes</p><p class="helper">Completed tasks with both values entered.</p></section>
+</div>
+{% endblock %}

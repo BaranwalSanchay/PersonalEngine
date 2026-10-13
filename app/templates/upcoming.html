@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">LOOK AHEAD</p><h1>Upcoming</h1><p class="lede">Scheduled work, deadlines, reminders, and events by time.</p></div><a class="button secondary" href="/today">Back to Today</a></section>
+<div class="upcoming-stack">{% for group, items in groups.items() %}<section class="panel upcoming-section"><div class="panel-heading"><h2>{{ group }} <span class="count">{{ items|length }}</span></h2></div>{% if items %}<ul class="upcoming-list">{% for item in items %}<li><span class="kind kind-{{ item.kind }}">{{ item.label }}</span><div>{% if item.href %}<a href="{{ item.href }}">{{ item.title }}</a>{% else %}<strong>{{ item.title }}</strong>{% endif %}</div><time>{{ item.when|local_time(timezone) }}</time></li>{% endfor %}</ul>{% else %}<p class="section-empty">Nothing scheduled in this period.</p>{% endif %}</section>{% endfor %}</div>
+{% endblock %}

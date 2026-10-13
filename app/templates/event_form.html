@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow"><a href="/calendar/events/{{ event.id }}">← EVENT</a></p><h1>{{ page_title }}</h1></div></section>
+<form class="panel project-form" method="post" action="/calendar/events/{{ event.id }}/edit">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <label class="field"><span>Title</span><input name="title" maxlength="500" required value="{{ event.title }}"></label>
+  <label class="field"><span>Description</span><textarea name="description" rows="4">{{ event.description }}</textarea></label>
+  <div class="field-grid"><label class="field"><span>Start</span><input name="start_at" type="datetime-local" value="{{ event.start_at|local_time(timezone) }}" required></label><label class="field"><span>End</span><input name="end_at" type="datetime-local" value="{{ event.end_at|local_time(timezone) }}" required></label></div>
+  <label class="field"><span>Location</span><input name="location" maxlength="500" value="{{ event.location or '' }}"></label>
+  <div class="field-grid"><label class="field"><span>Project</span><select name="project_id"><option value="">No project</option>{% for project in projects %}<option value="{{ project.id }}" {% if event.project_id == project.id %}selected{% endif %}>{{ project.name }}</option>{% endfor %}</select></label><label class="field"><span>Color</span><input name="accent_color" type="color" value="{{ event.accent_color or '#2e9baa' }}"></label></div>
+  <div class="form-actions inline"><button class="button primary" type="submit">Save event</button><a class="button secondary" href="/calendar/events/{{ event.id }}">Cancel</a></div>
+</form>
+{% endblock %}

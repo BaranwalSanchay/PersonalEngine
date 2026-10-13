@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analytics.css') }}">
+<section class="page-heading"><div><p class="eyebrow">LOCAL INSIGHTS</p><h1>Analytics</h1><p class="lede">A factual view of activity in your workspace.</p></div><a class="button secondary" href="/review">Weekly review</a></section>
+<div class="metric-grid">
+  <div class="panel metric"><span>Completed this week</span><strong>{{ metrics.completed_week }}</strong></div>
+  <div class="panel metric"><span>Completion rate</span><strong>{{ metrics.completion_rate }}%</strong><small>{{ metrics.rate_base }} tasks in this week's rate base</small></div>
+  <div class="panel metric"><span>Overdue now</span><strong>{{ metrics.overdue_count }}</strong></div>
+  <div class="panel metric"><span>Average lateness</span><strong>{{ metrics.average_lateness_hours }} h</strong><small>Late completed tasks only</small></div>
+  <div class="panel metric"><span>Reschedules</span><strong>{{ metrics.reschedule_count }}</strong><small>Schedule start moved after first placement</small></div>
+  <div class="panel metric"><span>Reminder snooze rate</span><strong>{{ metrics.reminder_snooze_rate }}%</strong><small>Snoozes among sends and snoozes</small></div>
+  <div class="panel metric"><span>Average active backlog age</span><strong>{{ metrics.backlog_average_days }} d</strong></div>
+</div>
+<p class="analytics-note">Completion rate is completed this week divided by completed this week plus open tasks created this week. Time-of-day charts use completion timestamps as a proxy for productive time.</p>
+{% macro bar_chart(title, rows, unit='') %}<section class="panel chart-card"><h2>{{ title }}</h2><div class="bar-list">{% for row in rows %}<div class="bar-row"><span>{{ row.label }}</span><div class="bar-track"><div class="bar-fill" style="width:{{ row.percent }}%"></div></div><strong>{{ row.value }}{{ unit }}</strong></div>{% else %}<p class="muted">No data yet.</p>{% endfor %}</div></section>{% endmacro %}
+<div class="analytics-grid">
+  {{ bar_chart('Weekly completions', metrics.weekly) }}
+  {{ bar_chart('Overdue trend', metrics.overdue_trend) }}
+  <section class="panel chart-card"><h2>Created vs completed · last 7 days</h2><div class="bar-list">{% for row in metrics.daily %}<div class="daily-row"><span>{{ row.day }}</span><div><div class="bar-track"><div class="bar-fill created" style="width:{{ row.created_pct }}%"></div></div><small>{{ row.created }} created</small><div class="bar-track"><div class="bar-fill" style="width:{{ row.completed_pct }}%"></div></div><small>{{ row.completed }} completed</small></div></div>{% endfor %}</div></section>
+  {{ bar_chart('Planned vs actual minutes · completed tasks with both values', metrics.effort, ' min') }}
+  {{ bar_chart('Active backlog age', metrics.backlog_age) }}
+  {{ bar_chart('Tasks by project', metrics.project_breakdown) }}
+  {{ bar_chart('Tasks by tag', metrics.tag_breakdown) }}
+  {{ bar_chart('Tasks by context', metrics.context_breakdown) }}
+  {{ bar_chart('Completion hour', metrics.productive_hours) }}
+  <section class="panel chart-card"><h2>Project progress</h2><div class="bar-list">{% for row in metrics.project_progress %}<div class="bar-row"><a href="/projects/{{ row.id }}">{{ row.name }}</a><div class="bar-track"><div class="bar-fill" style="width:{{ row.percent }}%"></div></div><strong>{{ row.completed }}/{{ row.total }}</strong></div>{% else %}<p class="muted">No projects yet.</p>{% endfor %}</div></section>
+</div>
+<section class="panel chart-card heatmap-card"><h2>Completion weekday and hour</h2><p class="helper">Each cell counts tasks completed in that local hour.</p><div class="heatmap-scroll"><table class="heatmap"><thead><tr><th>Day</th>{% for hour in range(24) %}<th>{{ '%02d'|format(hour) }}</th>{% endfor %}</tr></thead><tbody>{% for row in metrics.heat_rows %}<tr><th>{{ row.weekday }}</th>{% for cell in row.hours %}<td class="heat-level-{{ cell.level }}" title="{{ row.weekday }} {{ '%02d'|format(cell.hour) }}:00 · {{ cell.count }} completions">{{ cell.count if cell.count else '' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

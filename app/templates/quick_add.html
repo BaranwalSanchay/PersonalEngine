@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="quick-add">
+  <p class="eyebrow">CAPTURE</p>
+  <h1>Quick add</h1>
+  <p class="lede">Write a task, event, or reminder. Review the fields before saving.</p>
+  <form id="capture-form" class="panel quick-card">
+    <label for="capture-text">What do you need to capture?</label>
+    <textarea id="capture-text" rows="4" maxlength="5000" required placeholder="Finish report Friday 8 PM high priority #work"></textarea>
+    <button class="button primary" type="submit">Preview</button>
+    {% if voice_enabled %}
+    <button id="voice-start" class="button secondary" type="button">Record voice</button>
+    <button id="voice-stop" class="button secondary" type="button" hidden>Stop recording</button>
+    <p id="voice-status" class="helper" role="status" aria-live="polite"></p>
+    {% endif %}
+  </form>
+  <p id="capture-error" class="quick-error" role="alert" hidden></p>
+  <section id="capture-preview" class="panel quick-card" data-projects='{{ projects|map(attribute="name")|list|tojson }}' hidden>
+    <h2>Review capture</h2>
+    <p id="capture-ambiguities" class="helper"></p>
+    <div id="capture-fields" class="quick-fields"></div>
+    <div class="quick-actions"><button id="capture-save" class="button primary" type="button">Save reviewed item</button><button id="capture-inbox" class="button secondary" type="button">Keep original in Inbox</button></div>
+  </section>
+  <div id="capture-result" class="panel quick-card" role="status" hidden></div>
+  <section id="capture-queue" class="panel quick-card" hidden>
+    <h2>Captures on this device</h2>
+    <p class="helper">Queued captures sync after reconnecting. Items with an error need your review.</p>
+    <ul id="capture-queue-list"></ul>
+    <button id="capture-retry" class="button secondary" type="button">Retry now</button>
+  </section>
+</section>
+{% if voice_enabled %}<script src="{{ url_for('static', path='/js/voice.js') }}" defer></script>{% endif %}
+{% endblock %}

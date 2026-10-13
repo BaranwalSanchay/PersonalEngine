@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading detail-heading"><div><p class="eyebrow"><a href="/calendar">← CALENDAR</a></p><h1>{{ event.title }}</h1></div><div class="form-actions inline">{% if edit_allowed %}<a class="button secondary" href="/calendar/events/{{ event.id }}/edit">Edit event</a><form method="post" action="/calendar/events/{{ event.id }}/delete"><button class="button danger" type="submit">Delete event</button></form>{% endif %}<a class="button primary" href="/reminders/new?event_id={{ event.id }}">+ Add reminder</a></div></section>
+<section class="panel detail-panel"><h2>Event details</h2>{% if event.description %}<p class="description">{{ event.description }}</p>{% endif %}<div class="facts"><div><span>Start</span><strong>{{ event.start_at|local_time(timezone) }}</strong></div><div><span>End</span><strong>{{ event.end_at|local_time(timezone) }}</strong></div><div><span>Location</span><strong>{{ event.location or '—' }}</strong></div><div><span>Calendar</span><strong>{{ event.calendar_name or 'Personal' }}</strong></div></div></section>
+{% endblock %}

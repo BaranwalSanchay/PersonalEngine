@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/recurrence.css') }}">
+<section class="page-heading detail-heading"><div><p class="eyebrow"><a href="/tasks/{{ task.id }}">← {{ task.title }}</a></p><h1>Repeat task</h1><p class="muted">Keep a linked series with only the next occurrence generated.</p></div></section>
+{% if rule %}
+<section class="panel recurrence-panel"><h2>Series</h2><div class="facts"><div><span>Pattern</span><strong>{{ rule.rrule or ('Every ' ~ rule.after_completion_days ~ ' days after completion') }}</strong></div><div><span>Timezone</span><strong>{{ rule.timezone }}</strong></div><div><span>Status</span><strong>{{ 'Active' if rule.active else 'Stopped' }}</strong></div></div>{% if rule.active %}<form method="post" action="/recurrence/{{ rule.id }}/stop"><button class="button danger" type="submit">Stop future occurrences</button></form>{% endif %}</section>
+<section class="panel recurrence-panel"><h2>Occurrences</h2><ul class="simple-list">{% for instance in instances %}<li><a href="/tasks/{{ instance.id }}">{{ instance.title }} · {{ instance.recurrence_occurrence_at|local_time(timezone) }}</a><span class="status">{{ instance.status.value|replace('_', ' ') }}</span></li>{% endfor %}</ul></section>
+{% else %}
+<form class="panel recurrence-form" method="post" action="/tasks/{{ task.id }}/recurrence">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <label class="field"><span>Repeat</span><select name="kind"><option value="daily" {% if values.kind == 'daily' %}selected{% endif %}>Every day</option><option value="weekdays" {% if values.kind == 'weekdays' %}selected{% endif %}>Weekdays</option><option value="selected_weekdays" {% if values.kind == 'selected_weekdays' %}selected{% endif %}>Selected weekdays</option><option value="every_n_weeks" {% if values.kind == 'every_n_weeks' %}selected{% endif %}>Every N weeks</option><option value="monthly" {% if values.kind == 'monthly' %}selected{% endif %}>Monthly</option><option value="yearly" {% if values.kind == 'yearly' %}selected{% endif %}>Yearly</option><option value="after_completion" {% if values.kind == 'after_completion' %}selected{% endif %}>After completion</option></select></label>
+  <div class="field-grid"><label class="field"><span>Anchor</span><select name="anchor_kind"><option value="deadline" {% if values.anchor_kind == 'deadline' %}selected{% endif %}>Deadline</option><option value="scheduled_start" {% if values.anchor_kind == 'scheduled_start' %}selected{% endif %}>Scheduled start</option></select></label><label class="field"><span>First occurrence</span><input type="datetime-local" name="starts_at" value="{{ values.starts_at }}"></label></div>
+  <p class="helper">For a task with an existing anchor, use the same time. Edit the task first to change it. A completion-based rule can start without a date.</p>
+  <label class="field"><span>Every N weeks</span><input type="number" name="interval" min="2" max="52" value="{{ values.interval }}"></label>
+  <fieldset class="recurrence-days"><legend>Selected weekdays</legend>{% for day in weekdays %}<label><input type="checkbox" name="weekdays" value="{{ day }}" {% if day in values.weekdays %}checked{% endif %}>{{ day }}</label>{% endfor %}</fieldset>
+  <label class="field"><span>Days after completion</span><input type="number" name="after_completion_days" min="1" max="3650" value="{{ values.after_completion_days }}"></label>
+  <p class="helper">Monthly rules on the 29th–31st skip months without that date. Times follow the selected timezone across daylight saving changes.</p>
+  <button class="button primary" type="submit">Start repeating</button>
+</form>
+{% endif %}
+{% endblock %}

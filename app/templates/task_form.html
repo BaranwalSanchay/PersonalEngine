@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow"><a href="/tasks">← TASKS</a></p><h1>{{ page_title }}</h1><p class="lede">Give this task the detail it needs. You can change it later.</p></div></section>
+<form class="form-layout" method="post" action="{% if task_id %}/tasks/{{ task_id }}{% else %}/tasks{% endif %}">
+  <div class="panel form-main">
+    {% if error %}<div class="form-error" role="alert">{{ error }}</div>{% endif %}
+    <div class="field"><label for="title">Task title <span class="required">*</span></label><input id="title" name="title" value="{{ values.title }}" maxlength="500" required autofocus placeholder="What needs to be done?"></div>
+    <div class="field"><label for="description">Description</label><textarea id="description" name="description" rows="5" placeholder="Notes, links, or next steps">{{ values.description }}</textarea></div>
+    <div class="field-grid">
+      <div class="field"><label for="status">Status</label><select id="status" name="status">{% for option in statuses %}<option value="{{ option.value }}" {% if values.status == option.value %}selected{% endif %}>{{ option.value|replace('_', ' ')|title }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="priority">Priority</label><select id="priority" name="priority">{% for option in priorities %}<option value="{{ option.value }}" {% if values.priority == option.value %}selected{% endif %}>{{ option.value|title }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="section-label">TIME &amp; PLANNING</div>
+    <div class="field-grid"><div class="field"><label for="deadline">Deadline</label><input id="deadline" name="deadline" type="datetime-local" value="{{ values.deadline }}"><small>When it must be finished</small></div><div class="field"><label for="scheduled_start">Scheduled start</label><input id="scheduled_start" name="scheduled_start" type="datetime-local" value="{{ values.scheduled_start }}"><small>When you plan to work</small></div></div>
+    <div class="field-grid"><div class="field"><label for="scheduled_end">Scheduled end</label><input id="scheduled_end" name="scheduled_end" type="datetime-local" value="{{ values.scheduled_end }}"></div><div class="field"><label for="estimated_minutes">Estimated minutes</label><input id="estimated_minutes" name="estimated_minutes" type="number" min="0" value="{{ values.estimated_minutes }}" placeholder="e.g. 45"></div></div>
+    <div class="field"><label for="actual_minutes">Actual minutes</label><input id="actual_minutes" name="actual_minutes" type="number" min="0" value="{{ values.actual_minutes }}" placeholder="Fill in after working"></div>
+  </div>
+  <aside class="panel form-side">
+    <h2>Organize</h2>
+    <div class="field"><label for="project_id">Project</label><select id="project_id" name="project_id"><option value="">No project</option>{% for project in projects %}<option value="{{ project.id }}" {% if values.project_id|string == project.id|string %}selected{% endif %}>{{ project.name }}</option>{% endfor %}</select></div>
+    <div class="field"><span class="field-label">Tags</span><div class="tag-tiles" id="tag-tiles">{% for tag in tags %}<label class="tag-tile" style="--tag-color:{{ tag.accent_color or '#455bd1' }}"><input type="checkbox" name="tag_ids" value="{{ tag.id }}" {% if tag.id in values.selected_tag_ids %}checked{% endif %}><span>#{{ tag.name }}</span><button type="button" class="tag-remove" aria-label="Remove {{ tag.name }}" title="Remove tag from task">×</button></label>{% else %}<p class="helper">Create reusable tags to add them here.</p>{% endfor %}</div><small>Click a tag to add or remove it. <a href="/tags">Manage tags</a></small></div>
+    <div class="field"><label for="task_list_id">List</label><select id="task_list_id" name="task_list_id"><option value="">No list</option>{% for task_list in task_lists %}<option value="{{ task_list.id }}" {% if values.task_list_id|string == task_list.id|string %}selected{% endif %}>{{ task_list.name }}</option>{% endfor %}</select><small>Lists are task-only boards. <a href="/lists/new">Create a list</a></small></div>
+    <div class="field-grid"><label class="field"><span>Task color</span><input name="accent_color" type="color" value="{{ values.accent_color or '#455bd1' }}"></label><label class="check-field"><input type="checkbox" name="pinned" {% if values.pinned %}checked{% endif %}> Pin task to top</label></div>
+    <div class="field"><label for="context">Context</label><input id="context" name="context" value="{{ values.context }}" maxlength="100" placeholder="laptop, home, calls"></div>
+    {% if values.parent_task_id %}<input type="hidden" name="parent_task_id" value="{{ values.parent_task_id }}"><p class="helper">This will be added as a subtask.</p>{% endif %}
+    <p class="helper">Times are shown in {{ timezone }}.</p>
+    <div class="form-actions"><button class="button primary" type="submit">{% if task_id %}Save changes{% else %}Create task{% endif %}</button><a class="button secondary" href="{% if task_id %}/tasks/{{ task_id }}{% else %}/tasks{% endif %}">Cancel</a></div>
+  </aside>
+</form>
+<script src="{{ url_for('static', path='/js/task_form.js') }}" defer></script>
+{% endblock %}

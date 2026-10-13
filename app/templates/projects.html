@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">KEEP MOMENTUM</p><h1>Projects</h1><p class="lede">See progress and what needs attention across your work.</p></div><a class="button primary" href="/projects/new">+ New project</a></section>
+<section class="project-grid">
+{% for project, summary in active_projects %}
+<a class="panel project-card" href="/projects/{{ project.id }}"><span class="project-accent" style="background:{{ project.accent_color or '#455bd1' }}"></span><div class="project-card-top"><span class="eyebrow">{{ project.status|upper }}</span><span class="project-arrow">↗</span></div><h2>{{ project.name }}</h2><p>{{ project.description or 'No description yet.' }}</p><div class="progress-bar"><span style="width:{{ summary.percent }}%;background:{{ project.accent_color or '#455bd1' }}"></span></div><div class="project-stats"><span>{{ summary.percent }}% complete</span><span>{{ summary.overdue }} overdue</span></div>{% if summary.next_task %}<div class="next-task">Next: {{ summary.next_task.title }}</div>{% endif %}</a>
+{% else %}<div class="panel empty project-empty"><div class="empty-icon">▦</div><h3>No projects yet</h3><p>Create one to group related tasks.</p><a class="button primary" href="/projects/new">Create project</a></div>{% endfor %}
+</section>
+{% if archived_projects %}<section class="panel archived-projects"><div class="panel-heading"><h2>Archived</h2></div><ul class="simple-list">{% for project, summary in archived_projects %}<li><a href="/projects/{{ project.id }}">{{ project.name }}</a><span>{{ summary.percent }}% complete</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}
