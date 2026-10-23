@@ -8,11 +8,19 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.models import ActivityLog, Priority, TaskStatus, User
+from app.models import (
+    ActivityLog,
+    Priority,
+    Reminder,
+    ReminderDelivery,
+    Task,
+    TaskStatus,
+    User,
+)
 from app.repositories import (
     ProjectRepository,
     TagRepository,
@@ -189,7 +197,7 @@ def home():
 
 @router.get("/tasks")
 def task_list(
-    request: Request, status: str = "active", session: Session = Depends(get_session)
+    request: Request, status: str = "all", session: Session = Depends(get_session)
 ):
     user = local_user(session)
     tasks = TaskRepository(session, user.id).list()
@@ -205,7 +213,14 @@ def task_list(
         except ValueError as error:
             raise HTTPException(400, "Unknown status") from error
         tasks = [task for task in tasks if task.status == selected]
-    tasks = sorted(tasks, key=lambda task: (not task.pinned, task.id))
+    tasks = sorted(
+        tasks,
+        key=lambda task: (
+            task.status == TaskStatus.completed,
+            not task.pinned,
+            task.id,
+        ),
+    )
     task_lists = TaskListRepository(session, user.id).list()
     return templates.TemplateResponse(
         request,
@@ -333,6 +348,38 @@ async def update_task(
         ]
         return form_page(request, session, user, values, task_id, str(error), 422)
     return RedirectResponse(f"/tasks/{task_id}", status_code=303)
+
+
+@router.post("/tasks/{task_id}/delete-completed")
+def delete_completed_task(
+    task_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = local_user(session)
+    task = TaskRepository(session, user.id).get(task_id)
+    if task is None:
+        raise HTTPException(404, "Task not found")
+    if task.status != TaskStatus.completed:
+        raise HTTPException(400, "Only completed tasks can be deleted here")
+    list_id = task.task_list_id
+    reminder_ids = select(Reminder.id).where(Reminder.task_id == task.id)
+    session.execute(
+        delete(ReminderDelivery).where(ReminderDelivery.reminder_id.in_(reminder_ids))
+    )
+    session.execute(delete(Reminder).where(Reminder.task_id == task.id))
+    session.execute(
+        update(ActivityLog).where(ActivityLog.task_id == task.id).values(task_id=None)
+    )
+    session.execute(
+        update(Task).where(Task.parent_task_id == task.id).values(parent_task_id=None)
+    )
+    TaskRepository(session, user.id).delete(task)
+    session.commit()
+    target = (
+        f"/lists/{list_id}"
+        if list_id and request.headers.get("referer", "").endswith(f"/lists/{list_id}")
+        else "/tasks"
+    )
+    return RedirectResponse(target, status_code=303)
 
 
 @router.post("/tasks/{task_id}/{action}")

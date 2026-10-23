@@ -54,6 +54,46 @@ def test_parser_fields_and_timezone():
     assert preview.deadline == datetime(2026, 10, 9, 14, 30, tzinfo=UTC)
 
 
+@pytest.mark.parametrize(
+    ("phrase", "expected"),
+    [
+        ("today 09:30", datetime(2026, 10, 23, 4, tzinfo=UTC)),
+        ("tomorrow 20:00", datetime(2026, 10, 24, 14, 30, tzinfo=UTC)),
+        ("tod 09:30", datetime(2026, 10, 23, 4, tzinfo=UTC)),
+        ("tom 20:00", datetime(2026, 10, 24, 14, 30, tzinfo=UTC)),
+        ("tom at 8 PM", datetime(2026, 10, 24, 14, 30, tzinfo=UTC)),
+        ("monday 14:00", datetime(2026, 10, 26, 8, 30, tzinfo=UTC)),
+        ("2026-11-05 00:00", datetime(2026, 11, 4, 18, 30, tzinfo=UTC)),
+        ("2026-11-05 12:00", datetime(2026, 11, 5, 6, 30, tzinfo=UTC)),
+        ("2026-11-05 23:59", datetime(2026, 11, 5, 18, 29, tzinfo=UTC)),
+        ("2026-11-05 8 PM", datetime(2026, 11, 5, 14, 30, tzinfo=UTC)),
+    ],
+)
+def test_explicit_and_relative_dates_with_24_hour_time(phrase, expected):
+    preview = parse_capture(
+        "task: Write report " + phrase,
+        "Asia/Kolkata",
+        datetime(2026, 10, 23, 6, tzinfo=UTC),
+    )
+    assert preview.title == "Write report"
+    assert preview.deadline == expected
+    assert preview.ambiguities == []
+
+
+@pytest.mark.parametrize("clock", ["24:00", "25:30", "12:60", "0 AM", "13 PM"])
+def test_invalid_clock_times_are_rejected(clock):
+    with pytest.raises(ValueError, match="time"):
+        parse_capture("task: Write report tomorrow " + clock, "Asia/Kolkata")
+
+
+def test_tom_name_is_preserved_without_a_shorthand_time():
+    preview = parse_capture("Call Tom", "Asia/Kolkata")
+    assert preview.title == "Call Tom"
+    assert preview.deadline is None
+    preview = parse_capture("Call Tom tomorrow 20:00", "Asia/Kolkata")
+    assert preview.title == "Call Tom"
+
+
 def test_preview_save_and_undo(client):
     response = client.post(
         "/api/capture", json={"raw_text": "Finish report tomorrow 8 PM #work remind me"}

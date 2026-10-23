@@ -26,7 +26,13 @@ def main(port: int = 8000) -> None:
         command = [str(python), "-m", module]
         if module == "alembic":
             command.extend(("upgrade", "head"))
-        result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+        result = subprocess.run(
+            command,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
         if result.stdout:
             logging.info("%s: %s", module, result.stdout.strip())
         if result.stderr:

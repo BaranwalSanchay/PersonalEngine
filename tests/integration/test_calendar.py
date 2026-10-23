@@ -91,7 +91,11 @@ def test_calendar_feed_distinguishes_items_and_filters(client):
         ).status_code
         == 422
     )
-    assert client.get("/calendar").status_code == 200
+    calendar_page = client.get("/calendar")
+    assert calendar_page.status_code == 200
+    assert 'data-initial-kind="event"' in calendar_page.text
+    assert '<input name="start" type="datetime-local" required>' in calendar_page.text
+    assert '<input name="end" type="datetime-local" required>' in calendar_page.text
     assert client.get("/static/js/fullcalendar.global.min.js").status_code == 200
 
 

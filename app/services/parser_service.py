@@ -79,6 +79,14 @@ def parse_capture(
         recurrence = match.group(1).lower()
         text = text[: match.start()] + text[match.end() :]
         confidence["recurrence"] = 0.95
+    # Expand shorthand only when followed by a clock time, preserving names
+    # such as "Call Tom" in ordinary task titles.
+    text = re.sub(
+        r"\b(tod|tom)\b(?=\s+(?:at\s+)?\d{1,2}(?::\d{2}|\s*(?:am|pm)\b))",
+        lambda match: {"tod": "today", "tom": "tomorrow"}[match[1].lower()],
+        text,
+        flags=re.I,
+    )
     day = None
     match = re.search(
         r"\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2})\b",
@@ -131,12 +139,20 @@ def parse_capture(
     if match:
         hour = int(match.group(1))
         minute = int(match.group(2) or 0)
-        if hour > 12 or minute > 59:
+        if not 1 <= hour <= 12 or minute > 59:
             raise ValueError("Invalid time")
         clock = time(hour % 12 + (12 if match.group(3).lower() == "pm" else 0), minute)
         text = text[: match.start()] + text[match.end() :]
-    elif day:
-        ambiguities.append("No time specified; using 9:00 AM")
+    else:
+        match = re.search(r"\b(?:at\s+)?(\d{1,2}):(\d{2})\b", text, re.I)
+        if match:
+            hour, minute = int(match[1]), int(match[2])
+            if hour > 23 or minute > 59:
+                raise ValueError("Invalid 24-hour time; use 00:00 through 23:59")
+            clock = time(hour, minute)
+            text = text[: match.start()] + text[match.end() :]
+        elif day:
+            ambiguities.append("No time specified; using 9:00 AM")
     when = datetime.combine(day, clock, zone).astimezone(UTC) if day else None
     if when:
         confidence["deadline"] = 0.95 if match else 0.7

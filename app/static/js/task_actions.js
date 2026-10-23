@@ -12,7 +12,10 @@ document.addEventListener('change', async (event) => {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || 'Could not update task.');
     checkbox.checked = result.completed;
-    checkbox.closest('.list-task-card, .individual-task-card, .task-row')?.classList.toggle('is-completed', result.completed);
+    const card = checkbox.closest('.list-task-card, .individual-task-card, .task-row');
+    card?.classList.toggle('is-completed', result.completed);
+    const status = card?.querySelector('.status');
+    if (status) { status.textContent = result.completed ? 'completed' : 'planned'; status.className = `status status-${result.completed ? 'completed' : 'planned'}`; }
     const message = document.getElementById('task-action-message');
     if (message) message.textContent = result.completed ? 'Task completed.' : 'Task reopened.';
   } catch (error) {

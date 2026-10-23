@@ -109,7 +109,7 @@ def calendar_page(
             "active_nav": "calendar",
             "timezone": user.timezone,
             "initial_project_id": project_id or "",
-            "initial_kind": kind or "task",
+            "initial_kind": kind or "event",
             "projects": projects,
             "tags": tags,
             "priorities": Priority,

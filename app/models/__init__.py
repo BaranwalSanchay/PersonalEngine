@@ -75,6 +75,16 @@ class User(TimestampMixin, Base):
     working_hours_end: Mapped[time | None] = mapped_column(Time)
 
 
+class ThoughtPage(TimestampMixin, Base):
+    __tablename__ = "thought_pages"
+    __table_args__ = (UniqueConstraint("user_id", "entry_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    entry_date: Mapped[date] = mapped_column(Date, index=True)
+    body: Mapped[str] = mapped_column(Text, default="")
+
+
 class Project(TimestampMixin, Base):
     __tablename__ = "projects"
     __table_args__ = (UniqueConstraint("user_id", "name"),)

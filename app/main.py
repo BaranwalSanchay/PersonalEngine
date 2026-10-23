@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
@@ -29,6 +29,7 @@ from app.routes.recurrence import router as recurrence_router
 from app.routes.reminders import router as reminders_router
 from app.routes.search import router as search_router
 from app.routes.stage3 import router as stage3_router
+from app.routes.thoughtbox import router as thoughtbox_router
 from app.routes.voice import router as voice_router
 from app.routes.web import router as web_router
 
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     application.include_router(organization_router)
     application.include_router(recurrence_router)
     application.include_router(web_router)
+    application.include_router(thoughtbox_router)
     application.include_router(stage3_router)
     application.include_router(voice_router)
 
@@ -118,7 +120,8 @@ def create_app() -> FastAPI:
         )
 
     @application.get("/health")
-    def health() -> dict[str, str]:
+    def health(response: Response) -> dict[str, str]:
+        response.headers["X-Engine-App"] = "engine"
         return {"status": "ok"}
 
     @application.get("/ready")

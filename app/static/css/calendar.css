@@ -2,3 +2,17 @@
 @media(max-width:1000px){.calendar-layout{grid-template-columns:1fr}.calendar-filters{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.calendar-filters h2{grid-column:1/-1}.calendar-filters .calendar-toggle-list{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:11px}.calendar-filters .helper{grid-column:1/-1}}
 @media(max-width:700px){.calendar-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-panel{padding:12px}.calendar-panel #calendar{min-width:540px}.calendar-panel .fc .fc-toolbar{flex-wrap:wrap;gap:8px}.calendar-panel .fc .fc-toolbar-title{font-size:16px}.calendar-filters .field:nth-last-of-type(1){grid-column:1/-1}}
 .calendar-backlog{display:grid;gap:7px}.calendar-backlog-item{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:9px 10px;font-size:12px;cursor:grab}.calendar-backlog-item:active{cursor:grabbing}.calendar-backlog-item a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}.drag-grip{color:var(--muted);font-weight:800}.calendar-panel #calendar button{border-color:var(--line);color:var(--ink);background:var(--surface)}.calendar-panel #calendar button:hover{background:var(--accent-soft)}
+
+/* Keep the assigned event color opaque in every calendar view. */
+.calendar-panel .fc :is(.calendar-work, .calendar-event, .calendar-deadline, .calendar-reminder) {
+  background-color: var(--fc-event-color) !important;
+  border-color: var(--fc-event-color);
+  color: var(--fc-event-contrast-color, #fff);
+  opacity: 1;
+}
+.calendar-panel .fc .calendar-completed {
+  background-color: #737987 !important;
+  border-color: #737987;
+  color: #fff;
+  opacity: 1;
+}

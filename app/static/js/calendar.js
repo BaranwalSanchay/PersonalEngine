@@ -9,7 +9,6 @@
   const editError = document.getElementById('calendar-edit-error');
   const editOpen = document.getElementById('calendar-edit-open');
   let editItem = null;
-  let selected = null;
 
   function showError(message, node = error) {
     node.textContent = message;
@@ -92,6 +91,7 @@
     height: 'auto',
     nowIndicator: true,
     selectable: true,
+    selectMirror: true,
     editable: true,
     droppable: true,
     eventDurationEditable: true,
@@ -118,7 +118,6 @@
       openItemEditor(props.kind, props.itemId || props.taskId);
     },
     select: (info) => {
-      selected = {start: info.start.toISOString(), end: info.end.toISOString()};
       const formatter = new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium', timeStyle: 'short', timeZone: root.dataset.timezone,
       });
@@ -126,9 +125,12 @@
         `${formatter.format(info.start)} – ${formatter.format(info.end)}`;
       document.getElementById('calendar-create-error').hidden = true;
       form.reset();
+      form.elements.start.value = appLocalDate(info.start);
+      form.elements.end.value = appLocalDate(info.end);
       form.elements.project_id.value = root.dataset.initialProject || '';
-      form.elements.kind.value = root.dataset.initialKind || 'task';
+      form.elements.kind.value = root.dataset.initialKind || 'event';
       dialog.showModal();
+      form.elements.title.focus();
     },
     eventDrop: saveSchedule,
     eventResize: saveSchedule,
@@ -176,10 +178,16 @@
   form.addEventListener('submit', async (event) => {
     if (event.submitter?.value === 'cancel') return;
     event.preventDefault();
+    const start = form.elements.start.value;
+    const end = form.elements.end.value;
+    if (!start || !end || end <= start) {
+      showError('End must be after start.', document.getElementById('calendar-create-error'));
+      return;
+    }
     try {
       const result = await request('/api/calendar/create', {
         kind: form.elements.kind.value, title: form.elements.title.value,
-        start: selected.start, end: selected.end,
+        start, end,
         project_id: form.elements.project_id.value ? Number(form.elements.project_id.value) : null,
         accent_color: form.elements.accent_color.value,
       });

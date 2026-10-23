@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     telegram_allowed_user_ids: str = ""
     telegram_app_base_url: str = ""
     telegram_mode: str = "polling"
+    telegram_relay_url: str = ""
+    telegram_relay_sync_secret: str = ""
+    telegram_relay_poll_seconds: int = 15
     telegram_webhook_url: str = ""
     telegram_webhook_secret: str = ""
     telegram_webhook_listen: str = "127.0.0.1"

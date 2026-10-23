@@ -13,6 +13,7 @@
       <article class="list-task-card {% if task.status.value == 'completed' %}is-completed{% endif %}">
         <label class="completion-control"><input type="checkbox" data-task-completion="{{ task.id }}" {% if task.status.value == 'completed' %}checked{% endif %} aria-label="Mark {{ task.title }} complete"><span></span></label>
         <a class="task-title" href="/tasks/{{ task.id }}">{{ task.title }}</a>
+        <form class="completed-delete" method="post" action="/tasks/{{ task.id }}/delete-completed"><button type="submit" aria-label="Delete completed task {{ task.title }}">Delete</button></form>
         {% if task.deadline %}<small>Due {{ task.deadline|local_time(timezone) }}</small>{% endif %}
         {% if task.tags %}<small class="list-task-tags">{% for tag in task.tags %}<span class="tag-chip" style="--tag-color:{{ tag.accent_color or '#455bd1' }}">#{{ tag.name }}</span>{% endfor %}</small>{% endif %}
       </article>
@@ -25,6 +26,7 @@
   <article class="panel individual-task-card {% if task.status.value == 'completed' %}is-completed{% endif %}" style="--task-color:{{ task.accent_color or (task.project.accent_color if task.project else '#455bd1') }}">
     <header><span class="task-card-label">TASK</span><form method="post" action="/tasks/{{ task.id }}/pin"><button class="quiet-action" type="submit" aria-label="{% if task.pinned %}Unpin{% else %}Pin{% endif %} {{ task.title }}">{% if task.pinned %}◆{% else %}◇{% endif %}</button></form></header>
     <div class="individual-task-body"><label class="completion-control"><input type="checkbox" data-task-completion="{{ task.id }}" {% if task.status.value == 'completed' %}checked{% endif %} aria-label="Mark {{ task.title }} complete"><span></span></label><div class="individual-task-text"><a class="task-title" href="/tasks/{{ task.id }}">{{ task.title }}</a><div class="task-meta"><span class="status status-{{ task.status.value }}">{{ task.status.value|replace('_', ' ') }}</span>{% if task.project %}<span>{{ task.project.name }}</span>{% endif %}{% if task.context %}<span>@{{ task.context }}</span>{% endif %}{% for tag in task.tags %}<span class="tag-chip" style="--tag-color:{{ tag.accent_color or '#455bd1' }}">#{{ tag.name }}</span>{% endfor %}</div></div></div>
+    <form class="completed-delete" method="post" action="/tasks/{{ task.id }}/delete-completed"><button type="submit" aria-label="Delete completed task {{ task.title }}">Delete completed task</button></form>
     <footer>{% if task.deadline %}<span class="date-label">Due {{ task.deadline|local_time(timezone) }}</span>{% endif %}{% if task.scheduled_start %}<span class="date-label">Planned {{ task.scheduled_start|local_time(timezone) }}</span>{% endif %}</footer>
   </article>
   {% endfor %}

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.models import Tag, TaskList
+from app.models import Tag, TaskList, TaskStatus
 from app.repositories import TagRepository, TaskListRepository
 from app.routes.web import local_user, templates
 
@@ -174,7 +174,12 @@ def task_list_detail(
             "active_nav": "tasks",
             "list": task_list,
             "tasks": sorted(
-                task_list.tasks, key=lambda task: (not task.pinned, task.id)
+                task_list.tasks,
+                key=lambda task: (
+                    task.status == TaskStatus.completed,
+                    not task.pinned,
+                    task.id,
+                ),
             ),
             "timezone": user.timezone,
         },

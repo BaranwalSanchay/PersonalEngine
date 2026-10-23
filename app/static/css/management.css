@@ -4,3 +4,12 @@
 .list-task-card .list-task-tags{display:flex;flex-wrap:wrap;gap:5px;grid-column:2}
 .reminder-row .completion-control{margin-right:2px}.reminder-row.is-completed strong{text-decoration:line-through;color:var(--muted)}
 @media(max-width:650px){.tag-manager-add{grid-template-columns:1fr 90px}.tag-manager-add button{grid-column:1/-1}.list-delete-form{align-items:flex-start;flex-direction:column}}
+
+/* Clearer color accents and completed-task grouping. */
+.task-workspace-grid>.is-completed,.list-board-tasks>.is-completed,.task-list>.is-completed{order:1}
+.list-board-tasks{grid-auto-flow:row}.task-list{display:flex;flex-direction:column}
+.list-board-card{border-top-width:10px}.individual-task-card{border-top-width:10px}.list-detail-panel{border-top-width:10px}
+.list-task-card{grid-template-columns:20px minmax(0,1fr) auto;border-left:6px solid var(--list-color)}
+.list-task-card small{grid-column:2 / -1}.individual-task-card{border-left:6px solid var(--task-color)}
+.completed-delete{display:none}.is-completed>.completed-delete{display:block}.completed-delete button{border:0;background:transparent;color:var(--danger);font-size:12px;font-weight:700;padding:7px;cursor:pointer}.completed-delete button:hover{text-decoration:underline}
+.individual-task-card>.completed-delete{padding:0 14px 10px}.task-row>.completed-delete{flex:0 0 auto}
