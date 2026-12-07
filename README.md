@@ -49,7 +49,7 @@ On Windows, `scripts/deploy_local.ps1` performs the backup and migration before 
 
 ## Hosted deployment
 
-Render serves Engine over HTTPS and deploys each commit pushed to the connected GitHub `main` branch. From this checkout, commit your changes and run `git push main main`. You can follow the build and check the live commit on the Render service's Events page.
+Open the [hosted Engine workspace](https://personal-engine.onrender.com/). Render deploys each commit pushed to the connected GitHub `main` branch. From this checkout, commit your changes and run `git push main main`. You can follow the build and check the live commit on the Render service's Events page.
 
 The configuration in `render.yaml` uses a free web service and a persistent Postgres database. Set `DATABASE_URL` to a pooled `postgresql+psycopg://` connection string and `MIGRATION_DATABASE_URL` to its direct connection string. Set stable secrets for `APP_SECRET_KEY` and `HOSTED_ACCESS_PASSWORD` in the service environment. Sign in to the hosted app as `engine` with the hosted access password.
 
