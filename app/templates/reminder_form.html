@@ -9,7 +9,8 @@
   <label class="field"><span>At a specific time</span><input name="scheduled_at" type="datetime-local" value="{{ values.scheduled_at }}"></label>
   <p class="helper">Or set a time relative to the task deadline, scheduled work, or event start.</p>
   <div class="field-grid"><label class="field"><span>Relative to</span><select name="relative_to"><option value="">Specific time</option><option value="deadline" {% if values.relative_to == 'deadline' %}selected{% endif %}>Task deadline</option><option value="scheduled_start" {% if values.relative_to == 'scheduled_start' %}selected{% endif %}>Task scheduled start</option><option value="start_at" {% if values.relative_to == 'start_at' %}selected{% endif %}>Event start</option></select></label><label class="field"><span>Minutes before</span><input name="offset_minutes" type="number" min="0" max="525600" value="{{ values.offset_minutes }}" placeholder="60"></label></div>
-  <label class="field"><span>Channel</span><select name="channel"><option value="in_app" {% if values.channel == 'in_app' %}selected{% endif %}>In app</option><option value="browser" {% if values.channel == 'browser' %}selected{% endif %}>In app + browser</option></select></label>
+  <label class="field"><span>Channel</span><select name="channel"><option value="in_app" {% if values.channel == 'in_app' %}selected{% endif %}>In app</option><option value="browser" {% if values.channel == 'browser' %}selected{% endif %}>In app + browser</option><option value="telegram" {% if values.channel == 'telegram' %}selected{% endif %}>In app + Telegram</option></select></label>
+  <p class="helper">When Telegram reminder alerts are enabled, all scheduled reminders also send to your configured Telegram chat.</p>
   <div class="form-actions inline"><button class="button primary" type="submit">Save reminder</button><a class="button secondary" href="/reminders">Cancel</a></div>
 </form>
 {% endblock %}

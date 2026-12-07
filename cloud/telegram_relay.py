@@ -121,18 +121,22 @@ def create_app(settings: RelaySettings | None = None) -> FastAPI:
         if text.startswith("/") and text.split()[0].split("@")[0].lower() not in {
             "/task",
             "/remind",
+            "/addtask",
+            "/addreminder",
             "/event",
         }:
             return {
                 "method": "sendMessage",
                 "chat_id": chat["id"],
-                "text": "Send text or use /task, /remind, or /event to capture.",
+                "text": (
+                    "Send text or use /addtask, /addreminder, or /event to capture."
+                ),
             }
         if text.startswith("/") and len(text.split(maxsplit=1)) < 2:
             return {
                 "method": "sendMessage",
                 "chat_id": chat["id"],
-                "text": "Add text after the command, e.g. /task Buy groceries.",
+                "text": "Add text after the command, e.g. /addtask Buy groceries.",
             }
         if type(message.get("date")) is not int:
             raise HTTPException(422, "Missing message date")

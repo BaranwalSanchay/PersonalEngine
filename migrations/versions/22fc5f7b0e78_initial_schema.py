@@ -214,24 +214,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
-            "manual_priority IN ('critical', 'high', 'medium', 'low', 'someday')",
-            name="priority",
-        ),
-        sa.CheckConstraint(
-            "manual_priority IN ('critical', 'high', 'medium', 'low', 'someday')",
-            name=op.f("ck_tasks_priority"),
-        ),
-        sa.CheckConstraint(
-            "status IN ('inbox', 'planned', 'in_progress', 'waiting', "
-            "'blocked', 'deferred', 'completed', 'cancelled')",
-            name="taskstatus",
-        ),
-        sa.CheckConstraint(
-            "status IN ('inbox', 'planned', 'in_progress', 'waiting', "
-            "'blocked', 'deferred', 'completed', 'cancelled')",
-            name=op.f("ck_tasks_taskstatus"),
-        ),
-        sa.CheckConstraint(
             "actual_minutes IS NULL OR actual_minutes >= 0",
             name=op.f("ck_tasks_actual_nonnegative"),
         ),
@@ -323,16 +305,6 @@ def upgrade() -> None:
         sa.Column("recurrence_rule_id", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint(
-            "status IN ('pending', 'due', 'sent', 'snoozed', "
-            "'acknowledged', 'cancelled', 'failed')",
-            name="reminderstatus",
-        ),
-        sa.CheckConstraint(
-            "status IN ('pending', 'due', 'sent', 'snoozed', "
-            "'acknowledged', 'cancelled', 'failed')",
-            name=op.f("ck_reminders_reminderstatus"),
-        ),
         sa.CheckConstraint(
             "(task_id IS NOT NULL) != (event_id IS NOT NULL)",
             name=op.f("ck_reminders_one_target"),

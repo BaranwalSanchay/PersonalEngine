@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/analytics.css') }}">
-<section class="page-heading"><div><p class="eyebrow">LOCAL INSIGHTS</p><h1>Analytics</h1><p class="lede">A factual view of activity in your workspace.</p></div><a class="button secondary" href="/review">Weekly review</a></section>
+<section class="page-heading"><div><p class="eyebrow">LOCAL INSIGHTS</p><h1>Analytics</h1></div><a class="button secondary" href="/review">Weekly review</a></section>
 <div class="metric-grid">
   <div class="panel metric"><span>Completed this week</span><strong>{{ metrics.completed_week }}</strong></div>
   <div class="panel metric"><span>Completion rate</span><strong>{{ metrics.completion_rate }}%</strong><small>{{ metrics.rate_base }} tasks in this week's rate base</small></div>

@@ -18,6 +18,7 @@ from app.models import (
     User,
 )
 from app.services import TaskService
+from app.services.thoughtbox_formatting import format_thought_points
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 PAGE_SIZE = 10
@@ -52,35 +53,6 @@ def daily_view(session: Session, name: str, now: datetime | None = None) -> str:
     user = local_user(session)
     zone, day, start, end = bounds(user, now)
     heading = f"{day:%a %d %b %Y} ({user.timezone})"
-    if name == "schedule":
-        events = session.scalars(
-            select(Event)
-            .where(
-                Event.user_id == user.id,
-                Event.start_at < end,
-                Event.end_at > start,
-            )
-            .order_by(Event.start_at, Event.id)
-            .limit(PAGE_SIZE + 1)
-        ).all()
-        lines = ["Today's events — " + heading]
-        for event in events[:PAGE_SIZE]:
-            timing = (
-                "All day"
-                if event.all_day
-                else (
-                    f"{stamp(event.start_at, zone, day)} – "
-                    f"{stamp(event.end_at, zone, day)}"
-                )
-            )
-            lines.append(f"{timing}: {event.title[:100]}")
-            if event.location:
-                lines.append(f"  Location: {event.location[:80]}")
-        if not events:
-            lines.append("No events today.")
-        if len(events) > PAGE_SIZE:
-            lines.append("Showing the first 10 events; view the rest in Engine.")
-        return "\n".join(lines)
     tasks = session.scalars(
         select(Task)
         .where(
@@ -96,7 +68,6 @@ def daily_view(session: Session, name: str, now: datetime | None = None) -> str:
             ),
         )
         .order_by(func.coalesce(Task.scheduled_start, Task.deadline), Task.id)
-        .limit(PAGE_SIZE + 1)
     ).all()
     effective = func.coalesce(Reminder.snoozed_until, Reminder.scheduled_at)
     reminders = session.scalars(
@@ -108,33 +79,127 @@ def daily_view(session: Session, name: str, now: datetime | None = None) -> str:
             effective < end,
         )
         .order_by(effective, Reminder.id)
-        .limit(PAGE_SIZE + 1)
     ).all()
-    lines = ["Today — " + heading, "", "Tasks:"]
-    for task in tasks[:PAGE_SIZE]:
+    timeline = []
+    lines = ["Tasks:"]
+    for task in tasks:
         times = []
         if task.scheduled_start:
             scheduled = stamp(task.scheduled_start, zone, day)
             if task.scheduled_end:
                 scheduled += " – " + stamp(task.scheduled_end, zone, day)
-            times.append("scheduled " + scheduled)
+            times.append(scheduled)
         if task.deadline:
             times.append("due " + stamp(task.deadline, zone, day))
-        lines.append(f"{task.id}: {task.title[:80]} — {'; '.join(times)}")
+        lines.append(f"{task.id}: {task.title} — {'; '.join(times)}")
+        anchors = []
+        if task.scheduled_start and aware(task.scheduled_start) < end:
+            scheduled_end = task.scheduled_end or task.scheduled_start
+            if aware(scheduled_end) > start or aware(task.scheduled_start) >= start:
+                anchors.append(aware(task.scheduled_start))
+        if task.deadline and start <= aware(task.deadline) < end:
+            anchors.append(aware(task.deadline))
+        when = min(anchors)
+        timing = stamp(when, zone, day)
+        if task.scheduled_start and when == aware(task.scheduled_start):
+            if task.scheduled_end:
+                timing += " – " + stamp(task.scheduled_end, zone, day)
+        else:
+            timing = "Due " + timing
+        timeline.append(
+            (1, when, 0, task.id, f"{timing}: Task {task.id} — {task.title}")
+        )
     if not tasks:
         lines.append("No tasks due or scheduled today.")
-    if len(tasks) > PAGE_SIZE:
-        lines.append("Showing the first 10 tasks; view the rest in Engine.")
     lines += ["", "Reminders:"]
-    for reminder in reminders[:PAGE_SIZE]:
+    for reminder in reminders:
         when = reminder.snoozed_until or reminder.scheduled_at
-        lines.append(
-            f"{stamp(when, zone, day)}: {reminder.title[:80]} [{reminder.status}]"
+        lines.append(f"{stamp(when, zone, day)}: {reminder.title} [{reminder.status}]")
+        timeline.append(
+            (
+                1,
+                aware(when),
+                1,
+                reminder.id,
+                f"{stamp(when, zone, day)}: Reminder — "
+                f"{reminder.title} [{reminder.status}]",
+            )
         )
     if not reminders:
         lines.append("No reminders today.")
-    if len(reminders) > PAGE_SIZE:
-        lines.append("Showing the first 10 reminders; view the rest in Engine.")
+    events = session.scalars(
+        select(Event)
+        .where(
+            Event.user_id == user.id,
+            or_(Event.sync_status.is_(None), Event.sync_status != "deleted"),
+            Event.start_at < end,
+            Event.end_at > start,
+        )
+        .order_by(Event.start_at, Event.id)
+    ).all()
+    lines += ["", "Events:"]
+    for event in events:
+        timing = (
+            "All day"
+            if event.all_day
+            else (
+                f"{stamp(event.start_at, zone, day)} – {stamp(event.end_at, zone, day)}"
+            )
+        )
+        lines.append(f"{timing}: {event.title}")
+        timeline.append(
+            (
+                0 if event.all_day else 1,
+                aware(event.start_at),
+                2,
+                event.id,
+                f"{timing}: Event — {event.title}",
+            )
+        )
+        if event.location:
+            lines.append(f"  Location: {event.location[:80]}")
+    if not events:
+        lines.append("No events today.")
+    overview = [entry[-1] for entry in sorted(timeline)]
+    return "\n".join(
+        ["Today's schedule — " + heading, "", "Day in order:"]
+        + (overview or ["Nothing scheduled today."])
+        + ["", "By type:"]
+        + lines
+    )
+
+
+def active_tasks_view(session: Session) -> str:
+    user = local_user(session)
+    zone = ZoneInfo(user.timezone)
+    tasks = session.scalars(
+        select(Task)
+        .where(
+            Task.user_id == user.id,
+            Task.status.notin_([TaskStatus.completed, TaskStatus.cancelled]),
+        )
+        .order_by(
+            func.coalesce(Task.deadline, Task.scheduled_start).asc().nullslast(),
+            Task.id,
+        )
+    ).all()
+    lines = [f"Current tasks ({user.timezone}):"]
+    for task in tasks:
+        times = []
+        for label, value in (
+            ("Due", task.deadline),
+            ("Start", task.scheduled_start),
+            ("End", task.scheduled_end),
+        ):
+            if value:
+                times.append(
+                    f"{label}: {aware(value).astimezone(zone):%d %b %Y %I:%M %p}"
+                )
+        lines.append(
+            f"{task.id}: {task.title}\n  " + ("; ".join(times) or "No date set")
+        )
+    if not tasks:
+        lines.append("No open tasks.")
     return "\n".join(lines)
 
 
@@ -241,11 +306,73 @@ def select_thought_date(
         ) from None
 
 
+def diaryshow_picker(session: Session, now: datetime | None = None):
+    user = local_user(session)
+    _, today, _, _ = bounds(user, now)
+    tomorrow = today + timedelta(days=1)
+    return (
+        "Which ThoughtBox diary page would you like to read?",
+        InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        f"Today ({today:%d %b})", callback_data=f"diaryshow:{today}:0"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        f"Tomorrow ({tomorrow:%d %b})",
+                        callback_data=f"diaryshow:{tomorrow}:0",
+                    )
+                ],
+            ]
+        ),
+    )
+
+
+def diary_view(session: Session, day: date, page_index: int = 0):
+    user = local_user(session)
+    if not 0 <= page_index <= 1000:
+        raise ValueError("Invalid diary page")
+    page = session.scalar(
+        select(ThoughtPage).where(
+            ThoughtPage.user_id == user.id,
+            ThoughtPage.entry_date == day,
+        )
+    )
+    body = (
+        page.body if page and page.body.strip() else "No diary entries for this date."
+    )
+    # Stay below Telegram's message limit even when every character is an emoji.
+    page_size = 1500
+    total = (len(body) + page_size - 1) // page_size
+    page_index = min(page_index, total - 1)
+    heading = f"ThoughtBox — {day:%a %d %b %Y} ({user.timezone})"
+    if total > 1:
+        heading += f"\nPage {page_index + 1} of {total}"
+    text = (
+        heading + "\n\n" + body[page_index * page_size : (page_index + 1) * page_size]
+    )
+    navigation = []
+    for label, index in (("Previous", page_index - 1), ("Next", page_index + 1)):
+        if 0 <= index < total:
+            navigation.append(
+                InlineKeyboardButton(
+                    label,
+                    callback_data=f"diaryshow:{day}:{index}",
+                )
+            )
+    return text, InlineKeyboardMarkup([navigation]) if navigation else None
+
+
 def thought_prompt(day: date) -> str:
     return (
         f"{THOUGHT_PROMPT}{day.isoformat()}\n"
         "Reply to this message with your diary text. It will be appended to "
         "that page, preserving existing writing. One reply saves one entry. "
+        "Each line becomes a bullet. Start a sub-point with '- '. "
+        "New entries continue on the next line.\n\n"
+        "Example:\nThis is main pointer\n- this is sub\n\n"
         "Use /think to write again, or /cancel to leave this prompt."
     )
 
@@ -269,13 +396,15 @@ def save_thought(session: Session, day: date, text: str, receipt: str) -> str:
             ThoughtPage.entry_date == day,
         )
     )
+    entry = format_thought_points(text)
+    existing = format_thought_points(page.body) if page else ""
+    combined = existing + ("\n" if existing else "") + entry
+    if len(combined) > 200000:
+        raise ValueError("This diary page is full (200,000 characters)")
     if page is None:
-        page = ThoughtPage(user_id=user.id, entry_date=day, body=text)
+        page = ThoughtPage(user_id=user.id, entry_date=day, body=combined)
         session.add(page)
     else:
-        combined = page.body + ("\n\n" if page.body else "") + text
-        if len(combined) > 200000:
-            raise ValueError("This diary page is full (200,000 characters)")
         page.body = combined
     session.add(
         ActivityLog(user_id=user.id, action="telegram_thought_saved", details=receipt)

@@ -202,4 +202,7 @@ def calendar_items(
                         },
                     }
                 )
+    for item in items:
+        item["color"] = item["backgroundColor"]
+        item["contrastColor"] = "#fff"
     return items

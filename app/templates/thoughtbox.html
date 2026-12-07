@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/thoughtbox.css') }}">
-<section class="page-heading"><div><p class="eyebrow">DAILY DIARY</p><h1>ThoughtBox</h1><p class="lede">A place for the thoughts and points on your mind.</p></div><div class="thoughtbox-page-actions"><a class="button secondary" href="/thoughtbox">Today</a><a class="button secondary" href="/thoughtbox/{{ tomorrow_date.isoformat() }}">Plan for Tomorrow</a><button class="button secondary" type="button" id="thoughtbox-history-toggle" aria-controls="thoughtbox-history" aria-expanded="false">Previous pages</button></div></section>
+<section class="page-heading"><div><p class="eyebrow">DAILY DIARY</p><h1>ThoughtBox</h1></div><div class="thoughtbox-page-actions"><a class="button secondary" href="/thoughtbox">Today</a><a class="button secondary" href="/thoughtbox/{{ tomorrow_date.isoformat() }}">Plan for Tomorrow</a><button class="button secondary" type="button" id="thoughtbox-history-toggle" aria-controls="thoughtbox-history" aria-expanded="false">Previous pages</button></div></section>
 <div class="thoughtbox-layout">
   <section class="panel thoughtbox-page">
     <div class="thoughtbox-page-heading"><div><span class="eyebrow">{% if entry_date == today_date %}TODAY'S PAGE{% else %}DIARY PAGE{% endif %}</span><h2>{{ entry_date.strftime('%A, %d %B %Y') }}</h2></div></div>
     <form method="post" action="/thoughtbox/{{ entry_date.isoformat() }}">
       <label class="sr-only" for="thoughtbox-body">Diary points</label>
-      <textarea id="thoughtbox-body" name="body" maxlength="200000" placeholder="• Start with a thought&#10;    ◦ Press Tab to add a sub-point&#10;• Add another point...">{{ page.body if page else '' }}</textarea>
-      <div class="thoughtbox-footer"><p class="helper">Use one line per point. Tab indents a sub-point; Shift+Tab moves it back.</p><button class="button primary" type="submit">Save page</button></div>
+      <textarea id="thoughtbox-body" name="body" maxlength="200000" placeholder="• Start with a thought&#10;    ◦ Press Tab to add a sub-point&#10;• Add another point...">{{ page.body if page and page.body.strip() else '• ' }}</textarea>
+      <div class="thoughtbox-footer"><button class="button primary" type="submit">Save page</button></div>
     </form>
-    {% if request.query_params.get('saved') %}<p class="helper" role="status">Page saved.</p>{% endif %}
   </section>
   <aside class="panel thoughtbox-history" id="thoughtbox-history"><h2>Previous pages</h2>{% if previous %}<ul>{% for item in previous %}<li><a href="/thoughtbox/{{ item.entry_date.isoformat() }}">{{ item.entry_date.strftime('%a, %d %b %Y') }}</a></li>{% endfor %}</ul>{% else %}<p class="helper">Earlier pages will appear here.</p>{% endif %}<details><summary>Browse all dates</summary><form method="get" id="thoughtbox-date-form"><label for="thoughtbox-date">Open a date</label><input id="thoughtbox-date" type="date" value="{{ entry_date.isoformat() }}"><button class="button secondary" type="submit">Open</button></form>{% if recent %}<ul>{% for item in recent %}<li><a href="/thoughtbox/{{ item.entry_date.isoformat() }}">{{ item.entry_date.strftime('%a, %d %b %Y') }}</a></li>{% endfor %}</ul>{% endif %}</details></aside>
 </div>
-<script src="{{ url_for('static', path='/js/thoughtbox.js') }}" defer></script>
+<script src="{{ url_for('static', path='/js/thoughtbox.js') }}?v=automatic-bullets-1" defer></script>
 {% endblock %}

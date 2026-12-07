@@ -1,0 +1,9 @@
+{% macro task_actions(task, allow_pin=false) %}
+<details class="task-action-menu">
+  <summary class="quiet-action" aria-label="Actions for {{ task.title }}" title="Task actions">&#9671;</summary>
+  <div class="task-action-options">
+    {% if allow_pin %}<form method="post" action="/tasks/{{ task.id }}/pin"><button type="submit">{% if task.pinned %}Unpin task{% else %}Pin task{% endif %}</button></form>{% endif %}
+    <form method="post" action="/tasks/{{ task.id }}/delete"><button class="task-action-delete" type="submit" aria-label="Delete task {{ task.title }}">Delete task</button></form>
+  </div>
+</details>
+{% endmacro %}

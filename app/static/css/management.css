@@ -13,3 +13,7 @@
 .list-task-card small{grid-column:2 / -1}.individual-task-card{border-left:6px solid var(--task-color)}
 .completed-delete{display:none}.is-completed>.completed-delete{display:block}.completed-delete button{border:0;background:transparent;color:var(--danger);font-size:12px;font-weight:700;padding:7px;cursor:pointer}.completed-delete button:hover{text-decoration:underline}
 .individual-task-card>.completed-delete{padding:0 14px 10px}.task-row>.completed-delete{flex:0 0 auto}
+
+.list-board-card,.individual-task-card,.list-detail-panel{border-top-width:14px}.list-task-card,.individual-task-card{border-left-width:10px}
+
+.task-action-menu{position:relative;justify-self:end;flex:0 0 auto}.task-action-menu[open]{z-index:20}.task-action-menu>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:3px 6px}.task-action-menu>summary::-webkit-details-marker{display:none}.task-action-menu>summary:focus-visible{outline:2px solid var(--accent);border-radius:5px}.task-action-options{position:absolute;right:0;top:calc(100% + 3px);min-width:145px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #101b4033}.task-action-options form{margin:0}.task-action-options button{display:block;width:100%;padding:9px 12px;text-align:left;font-size:12px;border:0;border-radius:5px;background:transparent;color:var(--ink)}.task-action-options button:hover{background:var(--accent-soft)}.task-action-options .task-action-delete{color:var(--danger)}

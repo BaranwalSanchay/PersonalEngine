@@ -1,7 +1,7 @@
 """Add dated ThoughtBox pages."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "e1f2a3b4c5d6"
 down_revision = "d9a4e1b2c3f0"

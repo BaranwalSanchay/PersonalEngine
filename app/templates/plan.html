@@ -1,24 +1,37 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="page-heading"><div><p class="eyebrow"><a href="/today">← TODAY</a></p><h1>Daily plan</h1><p class="lede">Review proposed work blocks before adding them to your calendar.</p></div><a class="button secondary" href="/calendar">Open calendar</a></section>
+<section class="page-heading"><div><p class="eyebrow">PLAN YOUR DAY</p><h1>Daily plan</h1></div><a class="button secondary" href="/calendar">Open calendar</a></section>
 {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-<div class="planning-layout">
-  <section class="panel planning-card">
-    <h2>Plan a day</h2>
-    <form method="get" action="/plan" class="planning-inline"><label class="field"><span>Date</span><input type="date" name="day" value="{{ day.isoformat() }}" required></label><button class="button secondary" type="submit">Preview</button></form>
-    <p class="helper">Free slots account for meetings and existing scheduled tasks. Deadlines remain separate from work blocks.</p>
-    {% if proposals %}
-    <form method="post" action="/plan/apply">
-      <input type="hidden" name="day" value="{{ day.isoformat() }}">
-      <input type="hidden" name="plan_fingerprint" value="{{ fingerprint }}">
-      <ul class="planning-list">{% for item in proposals %}<li><label><input type="checkbox" name="selected" value="{{ item.task_id }}" checked><span><strong>{{ item.title }}</strong><small>{{ item.start|local_time(user.timezone) }} to {{ item.end|local_time(user.timezone) }} · score {{ item.score }}</small></span></label></li>{% endfor %}</ul>
-      <button class="button primary" type="submit">Add selected blocks to calendar</button>
-    </form>
-    {% else %}<p class="muted">No unscheduled tasks fit this day's free working time.</p>{% endif %}
+<form method="get" action="/plan" class="planning-inline plan-date-bar"><label class="field"><span>Date</span><input type="date" name="day" value="{{ day.isoformat() }}" required></label><button class="button secondary" type="submit">Show day</button><a class="button primary" href="/plan?day={{ tomorrow.isoformat() }}">Plan Tomorrow</a></form>
+<div class="planning-layout daily-planner" id="daily-planner" data-day="{{ day.isoformat() }}" data-timezone="{{ timezone }}">
+<section class="panel planning-card"><h2 id="plan-add-heading">Add to this day</h2>
+<form id="plan-add-form" aria-labelledby="plan-add-heading">
+  <label class="field"><span>Type</span><select name="kind"><option value="task">Task</option><option value="event">Event</option><option value="reminder">Reminder</option></select></label>
+  <label class="field"><span>Title</span><input name="title" required maxlength="500"></label>
+  <section id="plan-task-fields" class="plan-draft-details">
+    <div class="plan-draft-heading"><h3>Subtasks</h3><button class="mini-action" type="button" id="plan-subtask-add">+ Add subtask</button></div>
+    <div id="plan-subtask-editor"></div><p class="helper" id="plan-subtask-empty">No subtasks yet.</p>
   </section>
-  <section class="panel planning-card">
-    <h2>Working hours</h2><p class="helper">Used for daily plans, Move to Tomorrow, and Find Next Slot.</p>
-    <form method="post" action="/plan/hours"><label class="field"><span>Start</span><input type="time" name="start" value="{{ working_start.strftime('%H:%M') }}" required></label><label class="field"><span>End</span><input type="time" name="end" value="{{ working_end.strftime('%H:%M') }}" required></label><button class="button secondary" type="submit">Save hours</button></form>
+  <label class="field" id="plan-event-fields" hidden><span>Notes</span><textarea name="description" id="plan-event-notes" rows="6" maxlength="200000" placeholder="Add notes or context for this event"></textarea></label>
+  <div class="field-grid"><label class="field"><span id="plan-start-label">Start</span><input name="start" type="time" value="09:00" required></label><label class="field" id="plan-duration-field"><span>Duration in minutes</span><input name="duration" type="number" min="1" max="1440" value="30" required></label></div>
+  <section id="plan-reminder-target" class="plan-draft-details" hidden>
+    <label class="field"><span>Remind me about</span><select name="target"><option value="">New standalone reminder</option>{% for kind, label in [('task', 'Active tasks'), ('event', 'Events on this day')] %}{% set options = targets|selectattr('kind', 'equalto', kind)|list %}{% if options %}<optgroup label="{{ label }}">{% for target in options %}<option value="{{ target.kind }}:{{ target.id }}">{{ target.title }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select></label>
+    <label class="field"><span>Notify me via</span><select name="channel"><option value="in_app">In app</option><option value="browser">In app + browser</option><option value="telegram">In app + Telegram</option></select></label>
+    <p class="helper">The reminder will notify you at the selected time on this day.</p>
   </section>
+  <button class="button secondary" type="submit">Add to plan</button>
+</form>
+<hr>
+<h2>Day agenda</h2><p class="helper">Drag items or use the arrow buttons to arrange them in sequence. You can also edit each time. Removing a row leaves its saved calendar item unchanged.</p><div id="plan-fixed"></div>
+<form id="plan-items-form"><div id="plan-items" class="plan-items"></div><p id="plan-empty" class="muted">Nothing planned yet. Add an item or choose a suggested task.</p><p id="plan-message" role="status" aria-live="polite"></p><button class="button primary" type="submit" id="plan-save">Add plan to calendar</button></form>
+{% if proposals %}<h2 class="plan-suggestions-heading">Suggested tasks</h2><ul class="planning-list">{% for item in proposals %}<li><strong>{{ item.title }}</strong><small>{{ item.start|local_time(timezone) }} to {{ item.end|local_time(timezone) }}</small><button class="button secondary" type="button" data-proposal="{{ loop.index0 }}">Add to plan</button></li>{% endfor %}</ul>{% endif %}</section>
+<aside class="panel planning-card plan-thought-panel">
+  <div class="plan-thought-heading"><h2>ThoughtBox for this day</h2><a class="plan-thought-open" href="/thoughtbox/{{ day.isoformat() }}">Open ThoughtBox</a></div>
+  {% if thought and thought.body %}<p class="helper">Choose a thought to turn it into a task. Subpoints come along as subtasks.</p><div id="plan-thought-points"></div><p id="plan-thought-empty" class="muted" role="status" hidden>All thoughts have been added to this plan.</p><noscript><pre class="plan-thought-text">{{ thought.body }}</pre></noscript>{% else %}<p class="muted">No thoughts noted for this date yet.</p>{% endif %}
+</aside>
 </div>
+<script id="plan-agenda-data" type="application/json">{{ agenda|tojson }}</script>
+<script id="plan-thought-data" type="application/json">{{ (thought.body if thought else '')|tojson }}</script>
+<script id="plan-proposals-data" type="application/json">[{% for item in proposals %}{"kind":"task","id":{{ item.task_id }},"title":{{ item.title|tojson }},"start":{{ item.start.isoformat()|tojson }},"end":{{ item.end.isoformat()|tojson }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+<script src="{{ url_for('static', path='/js/daily_plan.js') }}?v=thought-points-5" defer></script>
 {% endblock %}

@@ -116,7 +116,11 @@ def propose_day(
     proposals = []
     for item in recommendations(session, user.id, user.timezone, now):
         task = item.task
-        if not item.actionable or task.scheduled_start:
+        if (
+            not item.actionable
+            or task.scheduled_start
+            or task.parent_task_id is not None
+        ):
             continue
         minutes = task.estimated_minutes or 60
         slot = first_free(start, end, minutes, busy, now)

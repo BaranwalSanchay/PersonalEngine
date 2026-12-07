@@ -14,6 +14,7 @@ from app.models import (
     ReminderDelivery,
     ReminderStatus,
     Task,
+    TaskStatus,
 )
 
 MAX_DELIVERY_ATTEMPTS = 3
@@ -80,8 +81,8 @@ class ReminderService:
         title = self._title(title)
         target = self._target(task_id, event_id)
         when = self._time(target, scheduled_at, relative_to, offset_minutes)
-        if channel not in ("in_app", "browser"):
-            raise ValueError("Choose in-app or browser channel")
+        if channel not in ("in_app", "browser", "telegram"):
+            raise ValueError("Choose in-app, browser, or Telegram channel")
         reminder = Reminder(
             user_id=self.user_id,
             task_id=task_id,
@@ -118,8 +119,8 @@ class ReminderService:
             raise ValueError("This reminder is closed")
         target = self._target(reminder.task_id, reminder.event_id)
         when = self._time(target, scheduled_at, relative_to, offset_minutes)
-        if channel not in ("in_app", "browser"):
-            raise ValueError("Choose in-app or browser channel")
+        if channel not in ("in_app", "browser", "telegram"):
+            raise ValueError("Choose in-app, browser, or Telegram channel")
         old = reminder.scheduled_at
         reminder.title = self._title(title)
         reminder.scheduled_at = when
@@ -310,6 +311,29 @@ def claim_next(session: Session, now: datetime) -> Reminder | None:
     return None
 
 
+def sync_event_reminders(session: Session) -> None:
+    """Follow event edits/imports before claiming alerts at their old times."""
+    reminders = session.scalars(
+        select(Reminder).where(
+            Reminder.event_id.is_not(None), Reminder.status.in_(ACTIVE_STATUSES)
+        )
+    )
+    for reminder in reminders:
+        event = session.get(Event, reminder.event_id)
+        if event is None or event.sync_status == "deleted":
+            reminder.status = ReminderStatus.cancelled
+        elif reminder.relative_to == "start_at":
+            when = utc(event.start_at) - timedelta(minutes=reminder.offset_minutes or 0)
+            if utc(reminder.scheduled_at) != when:
+                reminder.scheduled_at = when
+                reminder.snoozed_until = None
+                reminder.next_attempt_at = None
+                reminder.retry_count = 0
+                reminder.last_error = None
+                reminder.status = ReminderStatus.pending
+    session.commit()
+
+
 def process_due(
     session: Session,
     *,
@@ -320,11 +344,28 @@ def process_due(
 ) -> int:
     """Claim, deliver, and record outcomes in bounded batches."""
     now = utc(now or utc_now())
+    sync_event_reminders(session)
     processed = 0
     for _ in range(limit):
         reminder = claim_next(session, now)
         if reminder is None:
             break
+        target = (
+            session.get(Task, reminder.task_id)
+            if reminder.task_id
+            else session.get(Event, reminder.event_id)
+        )
+        if (
+            target is None
+            or isinstance(target, Task)
+            and target.status in (TaskStatus.completed, TaskStatus.cancelled)
+            or isinstance(target, Event)
+            and target.sync_status == "deleted"
+        ):
+            reminder.status = ReminderStatus.cancelled
+            reminder.claimed_at = None
+            session.commit()
+            continue
         try:
             if notifier is not None:
                 notifier(reminder)

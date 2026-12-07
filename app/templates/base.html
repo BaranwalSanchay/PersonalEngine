@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#455bd1">
   <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='/css/priority.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='/css/planning.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/planning.css') }}?v=planner-layout-4">
   <script src="{{ url_for('static', path='/js/theme.js') }}" defer></script>
   <script src="{{ url_for('static', path='/js/notifications.js') }}" defer></script>
   <script src="{{ url_for('static', path='/js/pwa.js') }}" defer></script>
@@ -23,7 +23,7 @@
     <aside class="sidebar" aria-label="Main navigation">
       <a class="brand" href="/today"><span class="brand-mark">◫</span><span><strong>Engine</strong></span></a>
       <nav class="nav">
-        <span class="nav-label">WORKSPACE</span>
+        <span class="nav-label">TABS</span>
         <a class="nav-item {% if active_nav == 'today' %}active{% endif %}" href="/today" {% if active_nav == 'today' %}aria-current="page"{% endif %}><span>&#9673;</span> Today</a>
         <a class="nav-item {% if active_nav == 'thoughtbox' %}active{% endif %}" href="/thoughtbox" {% if active_nav == 'thoughtbox' %}aria-current="page"{% endif %}><span>&#9998;</span> ThoughtBox</a>
         <a class="nav-item {% if active_nav == 'upcoming' %}active{% endif %}" href="/upcoming" {% if active_nav == 'upcoming' %}aria-current="page"{% endif %}><span>&#9633;</span> Upcoming</a>
@@ -38,7 +38,6 @@
       </nav>
       <div class="sidebar-bottom">
         <button id="theme-toggle" class="quiet-button" type="button" aria-label="Toggle color theme">◐ <span>Switch theme</span></button>
-        <p>Local workspace</p>
       </div>
     </aside>
     <main class="main">

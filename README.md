@@ -47,6 +47,14 @@ Create a Python 3.12+ virtual environment, install `requirements.txt`, copy `.en
 
 On Windows, `scripts/deploy_local.ps1` performs the backup and migration before starting the server in the current terminal. Use `-Port 8765` to choose a different port; update any OAuth redirect URI to match it.
 
+## Hosted deployment
+
+Render serves Engine over HTTPS and deploys each commit pushed to the connected GitHub `main` branch. From this checkout, commit your changes and run `git push main main`. You can follow the build and check the live commit on the Render service's Events page.
+
+The configuration in `render.yaml` uses a free web service and a persistent Postgres database. Set `DATABASE_URL` to a pooled `postgresql+psycopg://` connection string and `MIGRATION_DATABASE_URL` to its direct connection string. Set stable secrets for `APP_SECRET_KEY` and `HOSTED_ACCESS_PASSWORD` in the service environment. Sign in to the hosted app as `engine` with the hosted access password.
+
+The hosted workspace starts with an empty database. To move your workspace, export a JSON archive from the local **Your data** page and import it from the hosted **Your data** page before adding records there. Configure optional integrations and their HTTPS callback URLs in Render when you need them. The free web service sleeps during inactivity, so scheduled work runs while the service is awake.
+
 ## Use the workspace
 
 - **Quick Add:** Press `Ctrl+K` (`Cmd+K` on macOS). Review parsed details before saving. When the app is unreachable, captures stay in this browser and can be retried from the Quick Add queue.
@@ -81,7 +89,7 @@ Google sign-in showing **Error 403: access_denied** during Testing usually means
 ### Telegram commands and attributes
 
 Type `/` in your bot's chat to see its command menu. `/help` shows examples;
-`/help task`, `/help remind`, and `/help event` list the supported attributes.
+`/help addtask`, `/help addreminder`, and `/help event` list the supported attributes.
 The help buttons open individual guides. `/dates` explains exact dates and times:
 write `YYYY-MM-DD HH:MM`, for example `2026-11-05 20:00` for 5 November at 8 PM.
 `today 09:30`, `tomorrow 20:00`, and AM/PM times also work; `tod` and `tom` are
@@ -90,9 +98,9 @@ Use `| key=value` to provide exact attributes; names can contain spaces without
 quotes. Dates use your Engine timezone and the day the Telegram message was sent.
 
 ```text
-/task Write report | due=tomorrow 8 PM | priority=high | duration=45 | tags=work,writing
-/task Read chapter | due=tomorrow 7 PM | list=Personal | context=home | repeat=daily
-/remind Call home | at=tomorrow 8 PM | priority=high
+/addtask Write report | due=tomorrow 8 PM | priority=high | duration=45 | tags=work,writing
+/addtask Read chapter | due=tomorrow 7 PM | list=Personal | context=home | repeat=daily
+/addreminder Call home | at=tomorrow 8 PM | priority=high
 /event Team meeting | start=tomorrow 3 PM | duration=60 | location=Office
 ```
 
@@ -101,15 +109,54 @@ minutes), `tags`, `project`, `list`, `context`, `description`, `repeat`, `remind
 and `channel`. Repetition needs a due date; an absolute `remind` time applies to
 the initial occurrence. Reminders require `at`; events require `start` and accept
 `end` or `duration` (default 60 minutes), plus `location`, `description`, `project`,
-`remind`, and `channel`. Reminder channels are `in_app` or `browser`; delivery uses
-Engine's reminder system. This does not send due alerts through Telegram.
+`remind`, and `channel`. Reminder channels are `in_app`, `browser`, or `telegram`.
+With Telegram enabled, `TELEGRAM_REMINDER_ALERTS=true` (the default) also sends
+all explicitly scheduled reminders to Telegram, including existing pending
+reminders created in Engine. Tasks and events without reminders do not alert.
+Previously delivered reminders are not sent again.
 
-Use `/projects`, `/lists`, and `/tags` to find existing names. Tags in captures
-are created if missing; projects and lists must already exist in Engine. `/tasks`
-shows recent open task IDs. `/today` shows tasks due or scheduled today and
+The sole allowed chat is used automatically. If more than one chat is allowed,
+set `TELEGRAM_NOTIFICATION_CHAT_ID` to one of those IDs; reminders are never
+broadcast to the entire allowlist. Set `TELEGRAM_REMINDER_ALERTS=false` to turn
+off mirroring; reminders explicitly using `channel=telegram` then cannot deliver.
+
+Use an exact reminder time, or an offset before the task deadline (scheduled
+start if there is no deadline) or event start. Offsets follow later date edits
+and relative task reminders carry into recurring occurrences:
+
+```text
+/addreminder Call home | at=tomorrow 20:00
+/addtask Submit report | due=tomorrow 17:00 | remind=30m
+/event Team meeting | start=tomorrow 15:00 | remind=10m
+```
+
+Offsets support minutes (`m`), hours (`h`), and days (`d`); `0m` alerts at the
+anchor time. In Engine, attach a reminder to an existing task/event and choose
+**Relative to** and **Minutes before** for the same behavior. Multiple reminders
+are supported. Completed/cancelled tasks and deleted events do not send alerts.
+
+The web app and independent Telegram bot both process due reminders using
+database claims, so they can run together. Restart the background bot after
+updating it. Alerts require `ENABLE_REMINDER_SCHEDULER=true` and an awake,
+online computer running Engine or the bot. The cloud inbox stores captures;
+it does not schedule outbound alerts while the computer is off. Delivery is
+checked every `REMINDER_POLL_SECONDS` (default 30). Failed Telegram sends retry
+after one and two minutes, then appear as failed on the reminder detail page.
+Snooze a failed reminder in Engine to retry later. As with most messaging
+systems, a crash or network timeout after Telegram accepts a message can cause
+a duplicate on retry.
+
+Use `/showprojects`, `/showlists`, and `/tags` to find existing names. Tags in captures
+are created if missing. Create projects with `/addproject Website launch` and lists
+with `/addlist Personal errands`. Projects also accept `| description=TEXT`,
+`| status=active`, `| start=YYYY-MM-DD`, and `| target=YYYY-MM-DD`.
+Use `/help addproject` or `/help addlist` for examples. `/showtasks`
+shows all current open tasks with their IDs, titles, dates, and times.
+`/schedule` shows tasks due or scheduled today and
 today's reminders, including effective snooze times and reminder status.
-`/schedule` shows today's events with start/end times, including overnight and
-all-day events. Both views use your Engine timezone and label their local date.
+It also shows today's events with start/end times, including overnight and
+all-day events. Dates and times use your Engine timezone. Long lists and schedules
+continue in additional messages.
 `/done` opens a paginated task picker; selecting a task marks it complete and
 refreshes the choices. `/done ID` also works.
 
@@ -119,6 +166,24 @@ prompt with your text. Each reply appends one entry, preserving existing writing
 use `/think` again to add more, or `/cancel` to leave the writing prompt. The
 dated reply works after bot restarts and delayed delivery. Repeated delivery of
 the same diary message does not append it twice.
+
+Each non-empty reply line becomes a bullet. Start sub-points with `- `. New replies continue on
+the next line without an extra blank line. Blank lines within a reply are kept.
+For example:
+
+```text
+This is main pointer
+- this is sub
+```
+
+To format existing ThoughtBox pages, run
+`.venv/Scripts/python.exe -m scripts.format_thoughtbox`. This backs up the local
+database first, preserves existing indentation and blank lines, and can be rerun.
+
+Use `/showdiary` and choose **Today** or **Tomorrow** to read that date's
+ThoughtBox contents. `/showdiary today` and `/showdiary tomorrow` also work.
+Dates follow your Engine timezone. Long entries have Previous/Next buttons;
+empty pages say that no entries are saved. Viewing a page does not change it.
 
 Invalid explicit attributes save nothing and return an error.
 Existing natural-language messages continue to work. Titles before the first
@@ -138,7 +203,7 @@ optional [cloud inbox](cloud/README.md). It stores text online and syncs into
 the local database when Engine's Telegram task reconnects. Cloud hosting with
 persistent storage is required; the default local bot alone cannot do this.
 
-Engine is a **single-user local app without login**. Keep it bound to `127.0.0.1`; do not expose port 8000 to your network or the public internet. The default database is `engine.db` in the project root. Keep `.env`, the database, and `backups/` private.
+Engine is a **single-user app**. The local setup uses no login and should be bound to `127.0.0.1`. The default local database is `engine.db` in the project root. Keep `.env`, the database, and `backups/` private.
 
 The launcher creates a SQLite snapshot before migrations. Check that backups are being created in `backups/` and keep an additional copy off this computer. Back up `.env` separately because it contains the key needed to decrypt stored calendar credentials.
 

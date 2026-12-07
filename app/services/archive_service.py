@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, time
 
-from sqlalchemy import Date, DateTime, Time, func, insert, select, update
+from sqlalchemy import Date, DateTime, Time, bindparam, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.db import Base
@@ -83,7 +83,10 @@ def import_archive(session: Session, archive: dict) -> dict[str, int]:
         raise ValueError("Archive must contain one local user")
     counts = {}
     try:
-        session.connection().exec_driver_sql("PRAGMA defer_foreign_keys=ON")
+        connection = session.connection()
+        postgres = connection.dialect.name == "postgresql"
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA defer_foreign_keys=ON")
         for table in tables:
             rows = archive["tables"][table.name]
             if not isinstance(rows, list) or len(rows) > 100000:
@@ -113,7 +116,33 @@ def import_archive(session: Session, archive: dict) -> dict[str, int]:
                     update(table).where(table.c.id == existing).values(**converted[0])
                 )
             elif converted:
+                parents = []
+                if postgres and table.name == "tasks":
+                    for row in converted:
+                        if row["parent_task_id"] is not None:
+                            parents.append(
+                                {
+                                    "task_id": row["id"],
+                                    "parent_id": row["parent_task_id"],
+                                }
+                            )
+                            row["parent_task_id"] = None
                 session.execute(insert(table), converted)
+                if parents:
+                    session.execute(
+                        update(table)
+                        .where(table.c.id == bindparam("task_id"))
+                        .values(parent_task_id=bindparam("parent_id")),
+                        parents,
+                    )
+                if postgres and "id" in table.c:
+                    sequence = session.scalar(
+                        select(func.pg_get_serial_sequence(table.name, "id"))
+                    )
+                    if sequence:
+                        session.execute(
+                            select(func.setval(sequence, func.max(table.c.id)))
+                        )
             counts[table.name] = len(converted)
         session.commit()
     except Exception:

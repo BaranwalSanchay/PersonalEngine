@@ -228,3 +228,253 @@ def test_free_slot_edges_and_dst_boundary():
         "America/New_York",
     )
     assert spring.astimezone(ZoneInfo("America/New_York")).hour == 3
+
+
+def test_day_agenda_thoughts_and_batch_save_are_atomic(client):
+    from app.models import Reminder, ThoughtPage
+
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User).where(User.username == "local"))
+        day = future_day(user)
+        session.add(
+            ThoughtPage(user_id=user.id, entry_date=day, body="Prepare the launch")
+        )
+        task = TaskService(session, user.id).create("Plan this task")
+        task_id = task.id
+        session.commit()
+    assert "Prepare the launch" in client.get(f"/plan?day={day}").text
+
+    def row(kind, title, start="09:00", end="09:30", **extra):
+        return dict(
+            kind=kind, title=title, start=f"{day}T{start}", end=f"{day}T{end}", **extra
+        )
+
+    bad = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [
+                row("task", "Must roll back"),
+                row("event", "Invalid", end="08:00"),
+            ],
+        },
+    )
+    assert bad.status_code == 422
+    with Session(get_engine()) as session:
+        assert (
+            session.scalar(select(Task).where(Task.title == "Must roll back")) is None
+        )
+    saved = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [
+                row("task", "Plan this task", id=task_id),
+                row("event", "Launch meeting", "10:00", "11:00"),
+                row(
+                    "reminder",
+                    "Bring slides",
+                    "09:45",
+                    "09:55",
+                    target_kind="task",
+                    target_id=task_id,
+                    channel="browser",
+                ),
+                row("reminder", "Standalone alert", "12:00", "12:10"),
+            ],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    with Session(get_engine()) as session:
+        task = session.get(Task, task_id)
+        assert task.scheduled_start.hour == 3  # 09:00 in Asia/Kolkata
+        assert task.scheduled_start.minute == 30
+        event = session.scalar(select(Event).where(Event.title == "Launch meeting"))
+        assert event is not None
+        reminder = session.scalar(
+            select(Reminder).where(Reminder.title == "Bring slides")
+        )
+        assert reminder.task_id == task_id
+        assert reminder.channel == "browser"
+        standalone = session.scalar(
+            select(Reminder).where(Reminder.title == "Standalone alert")
+        )
+        assert standalone.task_id is not None
+    agenda = client.get(f"/plan?day={day}").text
+    assert "Launch meeting" in agenda and "Bring slides" in agenda
+    changed = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [row("task", "Moved task", "14:00", "14:30", id=task_id)],
+        },
+    )
+    assert changed.status_code == 200
+    assert (
+        client.post(
+            "/api/plan/apply",
+            json={"day": str(day), "items": [row("task", "Missing", id=999999)]},
+        ).status_code
+        == 422
+    )
+
+
+def test_project_notes_persist_and_active_tasks_can_be_deleted(client):
+    from app.models import Project
+
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User).where(User.username == "local"))
+        project = Project(user_id=user.id, name="Context project")
+        session.add(project)
+        session.commit()
+        project_id = project.id
+        task = TaskService(session, user.id).create(
+            "Delete active task", project_id=project_id
+        )
+        task_id = task.id
+    saved = client.post(
+        f"/projects/{project_id}/notes", data={"notes": "Decision: use the new plan"}
+    )
+    assert saved.status_code == 200
+    assert "Decision: use the new plan" in saved.text
+    assert (
+        client.post(f"/tasks/{task_id}/delete", follow_redirects=False).status_code
+        == 303
+    )
+    with Session(get_engine()) as session:
+        assert session.get(Task, task_id) is None
+        assert session.get(Project, project_id).notes == "Decision: use the new plan"
+
+
+def test_saving_unchanged_reminder_does_not_rearm_delivery(client):
+    from app.models import Reminder, ReminderStatus
+    from app.services.reminder_service import ReminderService
+
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User).where(User.username == "local"))
+        day = future_day(user)
+        when = local_boundary(day, datetime.min.time().replace(hour=10), user.timezone)
+        task = TaskService(session, user.id).create("Reminder target")
+        reminder = ReminderService(session, user.id).create(
+            title="Already delivered", task_id=task.id, scheduled_at=when
+        )
+        reminder.status = ReminderStatus.sent
+        session.commit()
+        reminder_id = reminder.id
+    result = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [
+                {
+                    "kind": "reminder",
+                    "id": reminder_id,
+                    "title": "Already delivered",
+                    "start": f"{day}T10:00",
+                    "end": f"{day}T10:10",
+                }
+            ],
+        },
+    )
+    assert result.status_code == 200
+    with Session(get_engine()) as session:
+        assert session.get(Reminder, reminder_id).status == ReminderStatus.sent
+
+
+def test_thoughtbox_subpoints_save_as_nested_unscheduled_subtasks(client):
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User).where(User.username == "local"))
+        day = future_day(user)
+    result = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [
+                {
+                    "kind": "task",
+                    "title": "Main thought",
+                    "start": f"{day}T09:00",
+                    "end": f"{day}T10:00",
+                    "subtasks": [
+                        {
+                            "title": "First sub-point",
+                            "children": [{"title": "Nested step"}],
+                        },
+                        {"title": "Second sub-point"},
+                    ],
+                },
+                {
+                    "kind": "event",
+                    "title": "Thought meeting",
+                    "start": f"{day}T11:00",
+                    "end": f"{day}T12:00",
+                    "description": "Meeting context from sub-points",
+                },
+            ],
+        },
+    )
+    assert result.status_code == 200, result.text
+    with Session(get_engine()) as session:
+        tasks = {task.title: task for task in session.scalars(select(Task))}
+        parent = tasks["Main thought"]
+        parent_id = parent.id
+        assert tasks["First sub-point"].parent_task_id == parent.id
+        assert tasks["Second sub-point"].parent_task_id == parent.id
+        assert tasks["Nested step"].parent_task_id == tasks["First sub-point"].id
+        assert parent.scheduled_start is not None
+        for title in ("First sub-point", "Second sub-point", "Nested step"):
+            assert tasks[title].scheduled_start is None
+            assert tasks[title].scheduled_end is None
+        user = session.scalar(select(User).where(User.username == "local"))
+        proposed_ids = {
+            proposal.task_id for proposal in propose_day(session, user, day)
+        }
+        assert not proposed_ids.intersection(task.id for task in tasks.values())
+        event = session.scalar(select(Event).where(Event.title == "Thought meeting"))
+        assert event.description == "Meeting context from sub-points"
+    agenda = client.get(f"/plan?day={day}")
+    assert agenda.status_code == 200
+    assert "subtasks_preview" in agenda.text and "Nested step" in agenda.text
+    # Saving the existing plan again must not duplicate its subtasks.
+    result = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [
+                {
+                    "id": parent_id,
+                    "kind": "task",
+                    "title": "Main thought",
+                    "start": f"{day}T09:00",
+                    "end": f"{day}T10:00",
+                }
+            ],
+        },
+    )
+    assert result.status_code == 200
+    with Session(get_engine()) as session:
+        assert len(list(session.scalars(select(Task)))) == 4
+
+
+def test_invalid_subtask_rolls_back_parent_and_siblings(client):
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User).where(User.username == "local"))
+        day = future_day(user)
+    response = client.post(
+        "/api/plan/apply",
+        json={
+            "day": str(day),
+            "items": [
+                {
+                    "kind": "task",
+                    "title": "Rollback parent",
+                    "start": f"{day}T09:00",
+                    "end": f"{day}T10:00",
+                    "subtasks": [{"title": "Valid child"}, {"title": "   "}],
+                }
+            ],
+        },
+    )
+    assert response.status_code == 422
+    with Session(get_engine()) as session:
+        assert list(session.scalars(select(Task))) == []

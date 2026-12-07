@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -23,9 +23,12 @@ from app.integrations.telegram.bot import (
     on_message,
 )
 from app.integrations.telegram.commands import help_text, parse_when
+from app.integrations.telegram.notifications import deliver_reminder, notification_chat
 from app.integrations.telegram.views import (
     complete_task,
     daily_view,
+    diary_view,
+    diaryshow_picker,
     done_picker,
     save_thought,
     select_thought_date,
@@ -46,6 +49,219 @@ from app.models import (
     User,
 )
 from app.repositories import UserRepository
+from app.services.reminder_service import ReminderService, process_due
+
+
+@pytest.fixture
+def alert_transport(monkeypatch):
+    from app.integrations.telegram import notifications
+
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append((url, kwargs))
+        return SimpleNamespace(ok=True, json=lambda: {"ok": True})
+
+    monkeypatch.setattr(notifications.requests, "post", post)
+    return calls
+
+
+def test_alert_existing_reminder_once_and_snooze(database, alert_transport):
+    settings = Settings(
+        enable_telegram=True,
+        telegram_bot_token="123:test",
+        telegram_allowed_chat_ids="123",
+        telegram_reminder_alerts=True,
+    )
+    now = datetime.now(UTC)
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User))
+        task = bot.TaskService(session, user.id).create("Report", deadline=now)
+        service = ReminderService(session, user.id)
+        reminder = service.create(
+            title="Submit <report>",
+            task_id=task.id,
+            scheduled_at=now - timedelta(minutes=1),
+            channel="browser",
+        )
+
+        def notifier(item):
+            deliver_reminder(session, item, settings)
+
+        assert process_due(session, now=now, notifier=notifier) == 1
+        assert len(alert_transport) == 1
+        assert alert_transport[0][1]["json"]["chat_id"] == 123
+        text = alert_transport[0][1]["json"]["text"]
+        assert "Submit <report>" in text and "Due:" in text and "IST" in text
+        with Session(get_engine()) as competing:
+            assert process_due(competing, now=now, notifier=notifier) == 0
+        later = now + timedelta(hours=1)
+        service.snooze(reminder.id, later)
+        assert process_due(session, now=now, notifier=notifier) == 0
+        assert process_due(session, now=later, notifier=notifier) == 1
+        assert len(alert_transport) == 2
+
+
+def test_relative_event_alert_follows_edit_and_deleted_event(
+    database,
+    alert_transport,
+):
+    settings = Settings(
+        enable_telegram=True,
+        telegram_bot_token="123:test",
+        telegram_allowed_chat_ids="123",
+        telegram_reminder_alerts=True,
+    )
+    with Session(get_engine()) as session:
+        capture_message(
+            session,
+            "/event Meeting | start=2030-05-02 15:00 | remind=30m | channel=telegram",
+            settings,
+        )
+        event = session.scalar(select(Event))
+        reminder = session.scalar(select(Reminder))
+        assert reminder.relative_to == "start_at"
+        assert reminder.offset_minutes == 30
+        old_time = reminder.scheduled_at.replace(tzinfo=UTC)
+        event.start_at += timedelta(hours=2)
+        event.end_at += timedelta(hours=2)
+        session.commit()
+
+        def notifier(item):
+            deliver_reminder(session, item, settings)
+
+        assert process_due(session, now=old_time, notifier=notifier) == 0
+        assert (
+            process_due(
+                session,
+                now=old_time + timedelta(hours=2),
+                notifier=notifier,
+            )
+            == 1
+        )
+        assert "Starts:" in alert_transport[0][1]["json"]["text"]
+        reminder = ReminderService(session, event.user_id).create(
+            title="Cancelled meeting",
+            event_id=event.id,
+            scheduled_at=old_time,
+        )
+        event.sync_status = "deleted"
+        session.commit()
+        assert process_due(session, now=old_time, notifier=notifier) == 0
+        assert reminder.status == ReminderStatus.cancelled
+        assert len(alert_transport) == 1
+
+
+def test_task_alert_is_explicit_and_completed_tasks_do_not_send(
+    database,
+    alert_transport,
+):
+    with Session(get_engine()) as session:
+        capture_message(
+            session,
+            "/task No alert | due=2030-05-02 17:00",
+            Settings(),
+        )
+        assert session.scalar(select(Reminder)) is None
+        capture_message(
+            session,
+            "/task Report | due=2030-05-02 17:00 | remind=2h",
+            Settings(),
+        )
+        reminder = session.scalar(select(Reminder))
+        assert reminder.relative_to == "deadline" and reminder.offset_minutes == 120
+        bot.TaskService(session, reminder.user_id).complete(reminder.task_id)
+        settings = Settings(enable_telegram=True)
+        assert (
+            process_due(
+                session,
+                now=datetime(2030, 5, 3, tzinfo=UTC),
+                notifier=lambda item: deliver_reminder(session, item, settings),
+            )
+            == 0
+        )
+        assert alert_transport == []
+
+
+def test_alert_failure_redacts_token_and_retries(database, monkeypatch):
+    from app.integrations.telegram import notifications
+
+    settings = Settings(
+        enable_telegram=True,
+        telegram_bot_token="123:SECRET",
+        telegram_allowed_chat_ids="123",
+        telegram_reminder_alerts=True,
+    )
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(url)
+        if len(calls) == 1:
+            raise notifications.requests.ConnectionError(url)
+        return SimpleNamespace(ok=True, json=lambda: {"ok": True})
+
+    monkeypatch.setattr(notifications.requests, "post", post)
+    now = datetime.now(UTC)
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User))
+        task = bot.TaskService(session, user.id).create("Test")
+        reminder = ReminderService(session, user.id).create(
+            title="Retry",
+            task_id=task.id,
+            scheduled_at=now,
+        )
+
+        def notifier(item):
+            deliver_reminder(session, item, settings)
+
+        process_due(session, now=now, notifier=notifier)
+        assert reminder.status == ReminderStatus.pending
+        assert "SECRET" not in reminder.last_error
+        assert process_due(session, now=now, notifier=notifier) == 0
+        process_due(session, now=now + timedelta(minutes=1), notifier=notifier)
+        assert reminder.status == ReminderStatus.sent
+        assert len(calls) == 2
+
+
+def test_notification_destination_is_not_broadcast():
+    assert (
+        Settings(telegram_notification_chat_id="").telegram_notification_chat_id is None
+    )
+    assert notification_chat(Settings(telegram_allowed_chat_ids="123")) == 123
+    with pytest.raises(ValueError, match="NOTIFICATION_CHAT_ID"):
+        notification_chat(Settings(telegram_allowed_chat_ids="123,456"))
+    with pytest.raises(ValueError, match="NOTIFICATION_CHAT_ID"):
+        notification_chat(
+            Settings(
+                telegram_allowed_chat_ids="123",
+                telegram_notification_chat_id=999,
+            )
+        )
+
+
+def test_background_job_sends_existing_reminders(
+    database, alert_transport, monkeypatch
+):
+    from app.jobs import reminder_job
+
+    settings = Settings(
+        enable_telegram=True,
+        telegram_bot_token="123:test",
+        telegram_allowed_chat_ids="123",
+        telegram_reminder_alerts=True,
+    )
+    monkeypatch.setattr(reminder_job, "get_settings", lambda: settings)
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User))
+        task = bot.TaskService(session, user.id).create("Existing task")
+        ReminderService(session, user.id).create(
+            title="Existing reminder",
+            task_id=task.id,
+            scheduled_at=datetime.now(UTC) - timedelta(minutes=1),
+        )
+    assert reminder_job.poll_due_reminders() == 1
+    assert reminder_job.poll_due_reminders() == 0
+    assert len(alert_transport) == 1
 
 
 @pytest.fixture
@@ -167,7 +383,13 @@ def test_disabled_bot_cannot_start():
     with pytest.raises(ValueError, match="Enable Telegram"):
         build_application(Settings())
     with pytest.raises(ValueError, match="ALLOWED_CHAT_IDS"):
-        build_application(Settings(enable_telegram=True, telegram_bot_token="123:abc"))
+        build_application(
+            Settings(
+                enable_telegram=True,
+                telegram_bot_token="123:abc",
+                telegram_allowed_chat_ids="",
+            )
+        )
 
 
 def test_telegram_reply_outage_does_not_lose_capture(database, monkeypatch):
@@ -191,6 +413,16 @@ def test_telegram_reply_outage_does_not_lose_capture(database, monkeypatch):
 
 
 def test_polling_and_webhook_configuration(monkeypatch):
+    from app.integrations.telegram import notifications
+
+    scheduler_calls = []
+    monkeypatch.setattr(
+        notifications,
+        "start_alert_scheduler",
+        lambda _settings: SimpleNamespace(
+            shutdown=lambda **kwargs: scheduler_calls.append(kwargs)
+        ),
+    )
     calls = []
     fake = SimpleNamespace(
         run_polling=lambda **kwargs: calls.append(("polling", kwargs)),
@@ -214,6 +446,7 @@ def test_polling_and_webhook_configuration(monkeypatch):
     settings.telegram_webhook_url = "http://example.test/telegram"
     with pytest.raises(ValueError, match="HTTPS"):
         bot.main()
+    assert scheduler_calls == [{"wait": True}] * 3
 
 
 def test_mocked_update_enforces_allowlist_and_responds(database, monkeypatch):
@@ -599,6 +832,114 @@ def test_done_picker_paginates_and_ignores_stale_cancelled_tasks(database):
         )
 
 
+def test_diaryshow_timezone_pagination_empty_and_ownership(database):
+    now = datetime(2030, 5, 1, 20, tzinfo=UTC)
+    day = date(2030, 5, 2)
+    body = "First entry <keep literal>\n\n" + "😀" * 3100
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User))
+        other = User(username="other", display_name="Other", timezone="UTC")
+        session.add(other)
+        session.flush()
+        session.add_all(
+            [
+                ThoughtPage(user_id=user.id, entry_date=day, body=body),
+                ThoughtPage(
+                    user_id=other.id, entry_date=day + timedelta(days=1), body="Private"
+                ),
+            ]
+        )
+        session.commit()
+        _, choices = diaryshow_picker(session, now)
+        assert choices.inline_keyboard[0][0].callback_data == "diaryshow:2030-05-02:0"
+        assert choices.inline_keyboard[1][0].callback_data == "diaryshow:2030-05-03:0"
+        chunks = []
+        for index in range(3):
+            text, markup = diary_view(session, day, index)
+            assert "02 May 2030" in text
+            assert len(text.encode("utf-16-le")) // 2 < 4096
+            chunks.append(text.split("\n\n", 1)[1])
+            if index < 2:
+                assert markup.inline_keyboard[0][-1].text == "Next"
+        assert "".join(chunks) == body
+        empty, markup = diary_view(session, day + timedelta(days=1))
+        assert "No diary entries" in empty and "Private" not in empty
+        assert markup is None
+        assert (
+            session.scalar(
+                select(ThoughtPage).where(ThoughtPage.user_id == user.id)
+            ).body
+            == body
+        )
+
+
+@pytest.mark.parametrize("command", ["/diaryshow", "/diaryshow tomorrow"])
+def test_diaryshow_command_and_callback_are_read_only(database, monkeypatch, command):
+    monkeypatch.setenv("TELEGRAM_ALLOWED_CHAT_IDS", "123")
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USER_IDS", "123")
+    get_settings.cache_clear()
+    replies, edits, answers = [], [], []
+
+    async def reply(text, **kwargs):
+        replies.append((text, kwargs))
+
+    async def edit(text, **kwargs):
+        edits.append((text, kwargs))
+
+    async def answer(text=None, **kwargs):
+        answers.append(text)
+
+    with Session(get_engine()) as session:
+        user = session.scalar(select(User))
+        session.add(
+            ThoughtPage(
+                user_id=user.id, entry_date=date(2030, 5, 3), body="Tomorrow's plans"
+            )
+        )
+        session.commit()
+    update = SimpleNamespace(
+        effective_chat=SimpleNamespace(id=123, type="private"),
+        effective_user=SimpleNamespace(id=123),
+        effective_message=SimpleNamespace(
+            text=command,
+            date=datetime(2030, 5, 1, 20, tzinfo=UTC),
+            reply_text=reply,
+            reply_to_message=SimpleNamespace(
+                text=bot.thought_prompt(date(2030, 5, 3)),
+                from_user=SimpleNamespace(id=555),
+            ),
+        ),
+    )
+    context = SimpleNamespace(bot=SimpleNamespace(id=555))
+    asyncio.run(on_message(update, context))
+    if command == "/diaryshow":
+        assert (
+            replies[-1][1]["reply_markup"].inline_keyboard[1][0].callback_data
+            == "diaryshow:2030-05-03:0"
+        )
+    else:
+        assert "Tomorrow's plans" in replies[-1][0]
+    update.callback_query = SimpleNamespace(
+        data="diaryshow:2030-05-03:0",
+        answer=answer,
+        edit_message_text=edit,
+        message=SimpleNamespace(text="Choose a day"),
+    )
+    update.effective_user.id = 999
+    asyncio.run(on_callback(update, context))
+    assert answers[-1] == "Not authorized" and edits == []
+    update.effective_user.id = 123
+    asyncio.run(on_callback(update, context))
+    assert "Tomorrow's plans" in edits[-1][0]
+    update.callback_query.message.text = edits[-1][0]
+    asyncio.run(on_callback(update, context))
+    assert len(edits) == 1
+    with Session(get_engine()) as session:
+        assert session.scalar(select(ThoughtPage)).body == "Tomorrow's plans"
+        assert session.scalar(select(Task)) is None
+        assert len(session.scalars(select(ThoughtPage)).all()) == 1
+
+
 def test_think_date_choices_and_append_replay(database):
     now = datetime(2030, 5, 1, 20, tzinfo=UTC)
     with Session(get_engine()) as session:
@@ -624,7 +965,7 @@ def test_think_date_choices_and_append_replay(database):
             session, date(2030, 5, 3), "New thought\nSecond line", "bot:chat:1"
         )
         page = session.scalar(select(ThoughtPage))
-        assert page.body == "Existing note\n\nNew thought\nSecond line"
+        assert page.body == "• Existing note\n• New thought\n• Second line"
         assert session.scalar(select(Task)) is None
 
 
@@ -668,7 +1009,7 @@ def test_think_callback_prompts_and_reply_saves_without_runtime_state(
     with Session(get_engine()) as session:
         page = session.scalar(select(ThoughtPage))
         assert page.entry_date == date(2030, 5, 3)
-        assert page.body == "My diary entry"
+        assert page.body == "• My diary entry"
         assert session.scalar(select(Task)) is None
 
 
@@ -759,7 +1100,7 @@ def test_dates_guide_has_navigation_and_copyable_examples(monkeypatch):
         message=SimpleNamespace(text=help_text("dates")),
     )
     asyncio.run(on_callback(update, None))
-    assert "1. Type /task" in edits[-1][0]
+    assert "1. Type /addtask" in edits[-1][0]
     assert "priority:" in edits[-1][0]
 
 

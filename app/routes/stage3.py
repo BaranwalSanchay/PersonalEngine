@@ -193,6 +193,25 @@ async def update_project(
     return RedirectResponse(f"/projects/{project_id}", status_code=303)
 
 
+@router.post("/projects/{project_id}/notes")
+async def save_project_notes(
+    project_id: int, request: Request, session: Session = Depends(get_session)
+):
+    try:
+        project = ProjectService(session, local_user(session).id).require(project_id)
+    except LookupError as error:
+        raise HTTPException(404, "Project not found") from error
+    form = await request.form()
+    notes = str(form.get("notes", ""))
+    if len(notes) > 200_000:
+        raise HTTPException(422, "Project notes are too long")
+    project.notes = notes
+    session.commit()
+    return RedirectResponse(
+        f"/projects/{project_id}?notes_saved=1#project-notes", status_code=303
+    )
+
+
 @router.post("/projects/{project_id}/{action}")
 def project_action(
     project_id: int,

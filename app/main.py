@@ -1,8 +1,10 @@
 """ASGI entry point and initial health endpoints."""
 
 import logging
+from base64 import b64encode
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from hmac import compare_digest
 from pathlib import Path
 from time import monotonic
 
@@ -50,6 +52,10 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    hosted_password = settings.hosted_access_password
+    if settings.app_env == "production" and not hosted_password:
+        raise RuntimeError("HOSTED_ACCESS_PASSWORD is required in production")
+    hosted_credential = b64encode(f"engine:{hosted_password}".encode())
     logging.basicConfig(
         level=logging.DEBUG if settings.app_env == "development" else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -59,6 +65,23 @@ def create_app() -> FastAPI:
 
     @application.middleware("http")
     async def browser_security(request, call_next):
+        if hosted_password and not (
+            request.method in {"GET", "HEAD"}
+            and request.url.path == "/health"
+        ):
+            authorization = request.headers.get("authorization", "")
+            scheme, _, credential = authorization.partition(" ")
+            if scheme.lower() != "basic" or not compare_digest(
+                credential.encode(), hosted_credential
+            ):
+                return PlainTextResponse(
+                    "Engine sign-in required",
+                    status_code=401,
+                    headers={
+                        "WWW-Authenticate": 'Basic realm="Engine"',
+                        "Cache-Control": "no-store",
+                    },
+                )
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             origin = request.headers.get("origin")
             expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
@@ -80,6 +103,8 @@ def create_app() -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Frame-Options"] = "DENY"
+        if hosted_password:
+            response.headers["Cache-Control"] = "private, no-store"
         return response
 
     application.mount(

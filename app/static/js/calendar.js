@@ -104,7 +104,16 @@
       try {
         const response = await fetch(`/api/calendar/events?${params}`);
         if (!response.ok) throw new Error('Could not load calendar items.');
-        success(await response.json());
+        const items = await response.json();
+        success(items.map(item => {
+          // FullCalendar 7 uses color; older API responses use backgroundColor.
+          const color = item.color || item.backgroundColor || '#455bd1';
+          const rgb = /^#[0-9a-f]{6}$/i.test(color)
+            ? color.slice(1).match(/../g).map(part => parseInt(part, 16)) : [69, 91, 209];
+          const contrast = rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114 > 160 ? '#19243a' : '#fff';
+          return {...item, color, contrastColor: contrast,
+            extendedProps: {...item.extendedProps, solidColor: color, solidContrast: contrast}};
+        }));
         error.hidden = true;
       } catch (problem) {
         showError(problem.message);
@@ -112,6 +121,32 @@
       }
     },
     eventClassNames: ({event}) => event.extendedProps.kind === 'task' && event.extendedProps.completed ? ['calendar-completed'] : [],
+    eventContent: ({event, timeText}) => {
+      const details = document.createElement('div');
+      details.className = 'calendar-item-content';
+      const minutes = event.end && event.start ? (event.end - event.start) / 60000 : 60;
+      if (timeText && minutes >= 45) {
+        const time = document.createElement('small');
+        time.textContent = timeText;
+        details.append(time);
+      }
+      const title = document.createElement('strong');
+      title.textContent = event.title;
+      details.append(title);
+      return {domNodes: [details]};
+    },
+    eventDidMount: ({event, el, timeText}) => {
+      el.title = `${timeText || ''} ${event.title}`.trim();
+      const completed = event.extendedProps.completed;
+      const color = completed ? '#737987' : event.extendedProps.solidColor || event.color || '#455bd1';
+      const contrast = completed ? '#fff' : event.extendedProps.solidContrast || '#fff';
+      el.style.setProperty('--fc-event-color', color);
+      el.style.setProperty('--fc-event-contrast-color', contrast);
+      el.style.setProperty('background-color', color, 'important');
+      el.style.setProperty('border-color', color, 'important');
+      el.style.setProperty('color', contrast, 'important');
+      el.style.setProperty('opacity', '1');
+    },
     eventClick: ({event, jsEvent}) => {
       jsEvent.preventDefault();
       const props = event.extendedProps;
@@ -155,6 +190,7 @@
       title: element.dataset.title,
       duration: {minutes: Number(element.dataset.duration) || 60},
       backgroundColor: element.dataset.color,
+      color: element.dataset.color,
       borderColor: element.dataset.color,
       extendedProps: {kind: 'task', taskId: Number(element.dataset.taskId),
         url: `/tasks/${element.dataset.taskId}`},
@@ -185,13 +221,15 @@
       return;
     }
     try {
-      const result = await request('/api/calendar/create', {
+      await request('/api/calendar/create', {
         kind: form.elements.kind.value, title: form.elements.title.value,
         start, end,
         project_id: form.elements.project_id.value ? Number(form.elements.project_id.value) : null,
         accent_color: form.elements.accent_color.value,
       });
-      window.location.href = result.url;
+      dialog.close();
+      calendar.unselect();
+      calendar.refetchEvents();
     } catch (problem) {
       showError(problem.message, document.getElementById('calendar-create-error'));
     }
@@ -234,7 +272,6 @@
       const result = await request(`/api/calendar/items/${editItem.kind}/${editItem.id}/duplicate`, {});
       editDialog.close();
       calendar.refetchEvents();
-      if (result.url) window.location.href = result.url;
     } catch (problem) {
       showError(problem.message, editError);
     }

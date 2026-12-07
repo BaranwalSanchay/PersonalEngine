@@ -32,6 +32,7 @@ from telegram import (
     ForceReply,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    MenuButtonCommands,
     Update,
 )
 from telegram.error import TelegramError
@@ -47,15 +48,21 @@ from telegram.ext import (
 
 from .commands import (
     COMMANDS,
+    PUBLIC_COMMANDS,
     command_name,
+    create_collection,
     help_keyboard,
     help_text,
+    internal_command,
     structured_capture,
 )
 from .views import (
     THOUGHT_PROMPT,
+    active_tasks_view,
     complete_task,
     daily_view,
+    diary_view,
+    diaryshow_picker,
     done_picker,
     save_thought,
     select_thought_date,
@@ -87,13 +94,16 @@ def authorized(update: Update, settings: Settings) -> bool:
 
 
 def command_text(text: str) -> str:
-    match = re.match(r"^/(task|remind|event)(?:@\w+)?(?:\s+|$)", text, re.I)
+    match = re.match(
+        r"^/(addtask|addreminder|task|remind|event)(?:@\w+)?(?:\s+|$)", text, re.I
+    )
     if not match:
         return text
     content = text[match.end() :].strip()
     if not content:
         raise ValueError(f"Add text after /{match.group(1).lower()}")
-    kind = {"remind": "reminder"}.get(match.group(1).lower(), match.group(1).lower())
+    kind = command_name(text)
+    kind = "reminder" if kind == "remind" else kind
     return f"{kind}: {content}"
 
 
@@ -285,9 +295,7 @@ async def on_message(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> Non
         and sender is not None
         and sender.id == current_bot.id
         and prompt_text.startswith(THOUGHT_PROMPT)
-        and not (
-            message.text.startswith("/") and command_name(message.text) == "cancel"
-        )
+        and not message.text.startswith("/")
     ):
         try:
             selected = date.fromisoformat(
@@ -307,6 +315,27 @@ async def on_message(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> Non
         name = command_name(message.text)
         args = message.text.split(maxsplit=1)
         argument = args[1].strip() if len(args) > 1 else ""
+        if name == "diaryshow":
+            try:
+                with Session(get_engine()) as session:
+                    if argument:
+                        if argument.lower() not in {"today", "tomorrow"}:
+                            raise ValueError(
+                                "Use /showdiary, /showdiary today, "
+                                "or /showdiary tomorrow"
+                            )
+                        selected = select_thought_date(
+                            session, argument, now=getattr(message, "date", None)
+                        )
+                        reply, markup = diary_view(session, selected)
+                    else:
+                        reply, markup = diaryshow_picker(
+                            session, now=getattr(message, "date", None)
+                        )
+                await message.reply_text(reply, reply_markup=markup)
+            except ValueError as error:
+                await message.reply_text(str(error))
+            return
         if name in {"help", "start", "dates"}:
             await message.reply_text(
                 help_text("dates" if name == "dates" else argument),
@@ -339,7 +368,7 @@ async def on_message(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> Non
             try:
                 with Session(get_engine()) as session:
                     reply = utility_command(session, name, argument)
-                await message.reply_text(reply)
+                await reply_in_chunks(message, reply)
             except (ValueError, LookupError) as error:
                 await message.reply_text(str(error))
             return
@@ -393,6 +422,17 @@ async def on_callback(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> No
                 ),
             )
             return
+        if query.data.startswith("diaryshow:"):
+            parts = query.data.split(":")
+            if len(parts) != 3 or not parts[2].isdigit():
+                raise ValueError("Invalid diary selection")
+            selected = date.fromisoformat(parts[1])
+            with Session(get_engine()) as session:
+                reply, markup = diary_view(session, selected, int(parts[2]))
+            await query.answer()
+            if getattr(query.message, "text", None) != reply:
+                await query.edit_message_text(reply, reply_markup=markup)
+            return
         if query.data.startswith(("donepage:", "finish:")):
             parts = query.data.split(":")
             if parts[0] == "donepage" and len(parts) == 2 and parts[1].isdigit():
@@ -424,7 +464,26 @@ async def on_callback(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> No
         await query.answer(str(error), show_alert=True)
 
 
+async def reply_in_chunks(message, text: str) -> None:
+    # 1,800 characters also fit Telegram's limit when every character is an emoji.
+    if len(text) <= 1800:
+        await message.reply_text(text)
+        return
+    chunk = ""
+    for line in text.splitlines(keepends=True):
+        if len(chunk) + len(line) > 1800 and chunk:
+            await message.reply_text(chunk.rstrip())
+            chunk = ""
+        while len(line) > 1800:
+            await message.reply_text(line[:1800])
+            line = line[1800:]
+        chunk += line
+    if chunk:
+        await message.reply_text(chunk.rstrip())
+
+
 def utility_command(session: Session, name: str, argument: str) -> str:
+    name = internal_command(name)
     if name in {"help", "start"}:
         return help_text(argument)
     if name == "dates":
@@ -436,6 +495,8 @@ def utility_command(session: Session, name: str, argument: str) -> str:
     user = session.scalar(select(User).where(User.username == "local"))
     if user is None:
         raise ValueError("Local user is not initialized")
+    if name in {"project", "list"}:
+        return create_collection(session, user, name, argument)
     if name in {"projects", "lists", "tags"}:
         model = {"projects": Project, "lists": TaskList, "tags": Tag}[name]
         query = select(model).where(model.user_id == user.id)
@@ -444,13 +505,17 @@ def utility_command(session: Session, name: str, argument: str) -> str:
         items = session.scalars(query.order_by(model.name).limit(11)).all()
         lines = [name.title() + ":"] + [item.name for item in items[:10]]
         if not items:
-            lines.append("None yet. Create them in Engine.")
+            lines.append(
+                f"None yet. Use /{PUBLIC_COMMANDS[name[:-1]]} NAME to create one."
+                if name in {"projects", "lists"}
+                else "None yet. Add tags with /addtask TITLE | tags=NAME."
+            )
         if len(items) > 10:
             lines.append("Showing 10; view the rest in Engine.")
         return "\n".join(lines)
     if name == "done":
         if not argument.isdigit() or int(argument) < 1:
-            raise ValueError("Use /done TASK_ID (find task IDs with /tasks)")
+            raise ValueError("Use /done TASK_ID (find task IDs with /showtasks)")
         return complete_task(session, int(argument))
     if name == "think":
         return (
@@ -458,21 +523,7 @@ def utility_command(session: Session, name: str, argument: str) -> str:
             "then reply to the diary prompt."
         )
     if name == "tasks":
-        query = select(Task).where(
-            Task.user_id == user.id,
-            Task.status.notin_([TaskStatus.completed, TaskStatus.cancelled]),
-        )
-        tasks = session.scalars(query.order_by(Task.id.desc()).limit(11)).all()
-        lines = ["Recent open tasks:"]
-        lines += [
-            f"{task.id}: {task.title[:200]} [{task.manual_priority}]"
-            for task in tasks[:10]
-        ]
-        if not tasks:
-            lines.append("No matching tasks.")
-        if len(tasks) > 10:
-            lines.append("Showing 10; view the rest in Engine.")
-        return "\n".join(lines)
+        return active_tasks_view(session)
     return "Unknown command. Use /help for commands and examples."
 
 
@@ -482,6 +533,10 @@ async def register_commands(application: Application) -> None:
             await application.bot.set_my_commands(
                 COMMANDS, scope=BotCommandScopeChat(chat_id)
             )
+            if chat_id > 0:  # Telegram menu buttons apply to private chats only.
+                await application.bot.set_chat_menu_button(
+                    chat_id=chat_id, menu_button=MenuButtonCommands()
+                )
         except TelegramError as error:
             logging.getLogger(__name__).warning(
                 "Could not refresh Telegram command menu: %s", type(error).__name__
@@ -502,7 +557,9 @@ def build_application(settings: Settings) -> Application:
         .post_init(register_commands)
         .build()
     )
-    for name in ["start", *[command for command, _ in COMMANDS]]:
+    # Keep Telegram's welcome command working without duplicating /help in the menu.
+    application.add_handler(CommandHandler("start", on_message))
+    for name, _ in COMMANDS:
         application.add_handler(CommandHandler(name, on_message))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     application.add_handler(MessageHandler(filters.COMMAND, on_message))
@@ -517,15 +574,31 @@ def ensure_local_user(settings: Settings) -> None:
 
 
 def main() -> None:
+    from app.integrations.telegram.notifications import start_alert_scheduler
+
     settings = get_settings()
     if settings.telegram_mode == "relay":
         from app.integrations.telegram.relay import run_sync
 
         ensure_local_user(settings)
-        run_sync(settings)
+        scheduler = start_alert_scheduler(settings)
+        try:
+            run_sync(settings)
+        finally:
+            if scheduler:
+                scheduler.shutdown(wait=True)
         return
     application = build_application(settings)
     ensure_local_user(settings)
+    scheduler = start_alert_scheduler(settings)
+    try:
+        run_application(application, settings)
+    finally:
+        if scheduler:
+            scheduler.shutdown(wait=True)
+
+
+def run_application(application: Application, settings: Settings) -> None:
     if settings.telegram_mode == "polling":
         application.run_polling(drop_pending_updates=False, bootstrap_retries=-1)
     elif settings.telegram_mode == "webhook":

@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     app_secret_key: str = "replace_me"
+    hosted_access_password: str = ""
     database_url: str = "sqlite:///./engine.db"
     default_timezone: str = "Asia/Kolkata"
     enable_reminder_scheduler: bool = True
@@ -20,6 +22,8 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_allowed_chat_ids: str = ""
     telegram_allowed_user_ids: str = ""
+    telegram_reminder_alerts: bool = True
+    telegram_notification_chat_id: int | None = None
     telegram_app_base_url: str = ""
     telegram_mode: str = "polling"
     telegram_relay_url: str = ""
@@ -47,6 +51,11 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_private_key: str = ""
     vapid_subject: str = "mailto:local@example.com"
+
+    @field_validator("telegram_notification_chat_id", mode="before")
+    @classmethod
+    def optional_telegram_chat(cls, value):
+        return None if value == "" else value
 
 
 @lru_cache

@@ -24,6 +24,7 @@ from app.services.reminder_service import (
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENABLE_TELEGRAM", "false")
     monkeypatch.setenv(
         "DATABASE_URL", f"sqlite:///{(tmp_path / 'reminders.db').as_posix()}"
     )

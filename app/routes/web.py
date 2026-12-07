@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.models import (
     ActivityLog,
+    GoogleReminderExport,
     Priority,
     Reminder,
     ReminderDelivery,
@@ -351,6 +352,7 @@ async def update_task(
 
 
 @router.post("/tasks/{task_id}/delete-completed")
+@router.post("/tasks/{task_id}/delete")
 def delete_completed_task(
     task_id: int, request: Request, session: Session = Depends(get_session)
 ):
@@ -358,10 +360,18 @@ def delete_completed_task(
     task = TaskRepository(session, user.id).get(task_id)
     if task is None:
         raise HTTPException(404, "Task not found")
-    if task.status != TaskStatus.completed:
+    if (
+        request.url.path.endswith("/delete-completed")
+        and task.status != TaskStatus.completed
+    ):
         raise HTTPException(400, "Only completed tasks can be deleted here")
     list_id = task.task_list_id
     reminder_ids = select(Reminder.id).where(Reminder.task_id == task.id)
+    session.execute(
+        delete(GoogleReminderExport).where(
+            GoogleReminderExport.reminder_id.in_(reminder_ids)
+        )
+    )
     session.execute(
         delete(ReminderDelivery).where(ReminderDelivery.reminder_id.in_(reminder_ids))
     )
